@@ -1,6 +1,6 @@
 # VENDORA-DEV: CLI setup and pre-migration gate
 
-**Documentation only: do not apply migrations or run hosted dry runs yet.** This runbook is not evidence of a completed hosted test. Its only permitted hosted target is project ref `iuqucirynsvrbhnxzhyi` (VENDORA-DEV), URL `https://iuqucirynsvrbhnxzhyi.supabase.co`. Never link to or inspect N&D'S or Lender's Ledger. Do not change the existing `ensure_rls` event trigger or `public.rls_auto_enable()` function without a separate reviewed investigation and approval.
+**Documentation only: no hosted inspection, dry run, or live migration is authorized by this document. Each requires its own explicit approval.** This runbook is not evidence of a completed hosted test. Its only permitted hosted target is project ref `iuqucirynsvrbhnxzhyi` (VENDORA-DEV), URL `https://iuqucirynsvrbhnxzhyi.supabase.co`. Never link to or inspect N&D'S or Lender's Ledger. Do not change the existing `ensure_rls` event trigger or `public.rls_auto_enable()` function without a separate reviewed investigation and approval.
 
 ## Prerequisites
 
@@ -14,9 +14,13 @@
 
 Before linking or accessing any remote database, the operator and reviewer must independently verify in the Supabase dashboard that the **project reference**, not just the display name, is exactly `iuqucirynsvrbhnxzhyi`; verify the account/organization and development designation. Verify the local `NEXT_PUBLIC_SUPABASE_URL` is exactly `https://iuqucirynsvrbhnxzhyi.supabase.co` without displaying keys. If any identity, environment, permission, or migration history is unexpected, **stop**; do not proceed by guessing or selecting another project. Never use a production project's credentials, URL, or linked state.
 
-After linking, verify the CLI's ignored `supabase/.temp/project-ref` file exists and contains exactly `iuqucirynsvrbhnxzhyi`. If absent or different, stop and investigate; do not assume a linked target. Before **each** remote command, repeat both the dashboard identity check and local link check. Every remote command below explicitly includes the development ref, so it does not rely solely on linked state. These are manual and command-line checks, not an absolute technical guarantee against operator error.
+After linking, verify the CLI's ignored `supabase/.temp/project-ref` file exists and contains exactly `iuqucirynsvrbhnxzhyi`. If absent or different, stop and investigate; do not assume a linked target. Before **each** remote command, repeat both the dashboard identity check and local link check. Every remote command below explicitly includes the development ref, so it does not rely solely on linked state. Before use, independently review the CLI configuration and environment for `[remotes]` overrides, `SUPABASE_*`, PostgreSQL service/connection variables, proxy/DNS settings and cached pooler details; use an authorized isolated CLI profile and network policy limited to VENDORA-DEV. Stop on any unexpected override or target resolution. These checks reduce risk but are not an absolute technical guarantee against operator error, a compromised CLI, configuration, DNS or credentials.
 
-## Authenticate and link (local preparation)
+## Stage 1 — read-only preflight inspection (separate approval required)
+
+Obtain explicit approval for this stage before linking or executing any hosted read-only query. This approval does not authorize a dry run, a migration, or changes to hosted settings.
+
+### Authenticate and link (local preparation)
 
 From the repository root in the trusted terminal, after the identity checks:
 
@@ -59,15 +63,15 @@ verify_dev_link && npx --yes supabase@3.5.0 migration list --remote=iuqucirynsvr
 
 CLI help indicates migration listing may require database access; do not broaden permissions without review. Review the output and stop if the project identity or migration history is unexpected. Authentication and linking do not by themselves verify the database is empty or safe.
 
-## Read-only inspection before any DDL
+### Read-only inspection before any DDL
 
 After the mandatory checks, review `docs/sql/vendora-dev-preflight.sql` and execute from the trusted CLI environment:
 
 ```sh
-verify_dev_link && npx --yes supabase@3.5.0 db query --remote=iuqucirynsvrbhnxzhyi --read-only --file docs/sql/vendora-dev-preflight.sql
+verify_dev_link && npx --yes supabase@3.5.0 db query --remote=iuqucirynsvrbhnxzhyi --read-only --output json --file docs/sql/vendora-dev-preflight.sql
 ```
 
-The script inventories public relations and RLS policies, effective table/schema privileges for Supabase roles, function ownership/security/ACLs, default ACLs, role memberships, event triggers and the Auth user **count**. It uses a read-only transaction; it does not verify every schema, integration, storage bucket, backup, or row of data. It contains only SELECT statements, but a read-only transaction alone does not guarantee that unexpected user-defined functions or external integrations have no side effects. Use the least privilege available, review database-specific policies/functions first and stop on unexpected behavior. Treat results and any definitions as sensitive. An authorized database administrator should separately review non-system application schemas, ownership, extension-managed objects, migration history, Auth/Storage configuration, and potential policy or event-trigger interactions, without exporting user data unnecessarily. Check default privileges and inherited role memberships for unintended writes; `TRUNCATE` bypasses RLS.
+The script inventories public relations and RLS policies, effective table/schema privileges for Supabase roles, function ownership/security/ACLs, default ACLs, role memberships, event triggers and the Auth user **count**. It uses a read-only transaction; it does not verify every schema, integration, storage bucket, backup, or row of data. It is a single SELECT returning one JSON object, not several SQL statements in one API request. Check every named inventory section and require `transaction_read_only` to be `on`; stop on truncation, missing sections, insufficient privileges or errors. This exact single-file method passed against disposable local PostgreSQL through CLI 3.5.0; linked hosted API behavior is not yet verified. A read-only transaction alone does not guarantee that unexpected user-defined functions or external integrations have no side effects. Use the least privilege available, review database-specific policies/functions first and stop on unexpected behavior. Treat results and any definitions as sensitive. An authorized database administrator should separately review non-system application schemas, ownership, extension-managed objects, migration history, Auth/Storage configuration, and potential policy or event-trigger interactions, without exporting user data unnecessarily. Check default privileges and inherited role memberships for unintended writes; `TRUNCATE` bypasses RLS.
 
 ### Inspect the existing trigger without changing it
 
@@ -78,6 +82,16 @@ verify_dev_link && npx --yes supabase@3.5.0 db query --remote=iuqucirynsvrbhnxzh
 ```
 
 Confirm exactly one row, the expected `public.rls_auto_enable()` handler, enabled state, event/tag scope, owner, search path and behavior. Compare the reviewed definition with the intended migration DDL, including how errors are handled. Absence, differences, insufficient permissions, or uncertainty are stop conditions. Keep the trigger and function intact; review or changes require separate approval.
+
+### Inspect the PostgREST schema watcher without changing it
+
+After the target and preflight-approval checks, inspect its complete definition, event owner, handler owner, enabled state, tags and security settings using one read-only statement:
+
+```sh
+verify_dev_link && npx --yes supabase@3.5.0 db query --remote=iuqucirynsvrbhnxzhyi --read-only "select e.evtname,e.evtevent,e.evtenabled,e.evttags,pg_catalog.pg_get_userbyid(e.evtowner) as event_owner,n.nspname as handler_schema,p.proname,pg_catalog.pg_get_userbyid(p.proowner) as function_owner,p.prosecdef,p.proconfig,p.proacl,pg_catalog.pg_get_functiondef(p.oid) as handler_definition from pg_catalog.pg_event_trigger e join pg_catalog.pg_proc p on p.oid=e.evtfoid join pg_catalog.pg_namespace n on n.oid=p.pronamespace where e.evtname='pgrst_ddl_watch';"
+```
+
+The prior read-only inspection found an enabled (`O`) `ddl_command_end` watcher, with no event tag filter, owned by `supabase_admin`; `extensions.pgrst_ddl_watch()` has the same owner, is invoker-security, and has an empty search path. For listed DDL tags outside its named excluded schemas it issues `NOTIFY pgrst, 'reload schema'`. Foundation and onboarding table/function DDL are expected to notify; the corrective GRANT/REVOKE statements are not in its notification list. The CLI may also create its migration-history schema/table and alter its columns, potentially causing notifications. PostgreSQL delivers notifications on commit and can coalesce identical notifications within a transaction. Listener status and hosted behavior have not been tested. Verify the current complete definition and scope privately; do not modify either watcher. Stop on any unexpected result.
 
 A previous connector inspection reported zero public relations, zero Auth users, no recorded migrations, and one public `rls_auto_enable()` function attached to enabled `ensure_rls`. These are time-bound observations, not proof that the database is empty or safe to initialize. Repeat the inspection and resolve any unexpected objects before proceeding.
 
@@ -94,7 +108,9 @@ No backup or restore has been performed or verified by this runbook. Before requ
 
 If a backup cannot be created, a restore cannot be tested, or required coverage cannot be established, the migration remains blocked; escalate to the owner. A new/empty-looking database is not itself a verified recovery plan.
 
-## Development approval gate — no migration now
+## Stage 2 — hosted dry run (separate approval required)
+
+A Stage 1 approval does not authorize this stage. Repeat the mandatory target checks and obtain explicit owner approval for the exact dry run and backup/restore plan. No hosted dry run has been authorized by this runbook.
 
 The local migration order is `20261209000000_foundation.sql`, `20261209000001_restrict_client_privileges.sql` (corrective privileges), then `20261209000002_initial_onboarding.sql` (one-time onboarding marker). Confirm all three files and remote migration history before any future action. Before **any** migration, inspect whether `public.organization_members` exists and, if so, privately inspect all existing memberships and their owner/user relationships. Quiesce merchant writes and maintain that quiescence throughout migration; verify the CLI executes the third migration atomically so its table lock covers the precheck and replacement function. The third migration intentionally aborts on any existing membership: do not delete or silently select an organization to make it pass. Obtain a separately reviewed reconciliation plan for any existing data. **No hosted migration or dry run is authorized now.** After separate owner approval of the preflight, backup/restore plan, and a specific dry run, a non-applying preview may be reviewed:
 
@@ -103,6 +119,16 @@ verify_dev_link && npx --yes supabase@3.5.0 db push --remote=iuqucirynsvrbhnxzhy
 ```
 
 Repeat the target checks immediately before that command and confirm its output lists only the expected migrations in order. Even a dry run is not a substitute for a backup or hosted security tests. No executable live migration command is included here. A live application requires a further, explicit approval of the exact action and scope, target re-verification, and a separately reviewed CLI procedure; the Supabase connector migration API must not be substituted. Do not use `--include-all`, seed, role, repair, or reset operations without separate review. Do not create test accounts, change hosted Auth settings, or alter the trigger without separate approval.
+
+### Stage 3 — live development migration (separate approval required)
+
+Neither Stage 1 nor Stage 2 approval authorizes live migration. The owner must separately approve the exact migration action, target, maintenance window, recovery plan and verification scope. No executable live command is provided here. Before any future application, drain in-flight old onboarding requests as well as quiescing new writes; a table lock alone does not drain transactions that have not yet reached the membership insert. Reconfirm target, history and trigger state immediately beforehand. Migration application must use the pinned CLI, not the connector migration API.
+
+### What a third-migration failure leaves behind
+
+A disposable local PostgreSQL test using the exact CLI 3.5.0 and the three unchanged migration files simulated a membership before the third migration. The CLI returned an error: migration history contained versions `20261209000000` and `20261209000001`; the foundation tables, earlier onboarding function and legacy membership remained; `initial_merchant_onboardings` and version `20261209000002` were absent. The CLI had created its migration-history schema/table before applying the files. This is evidence for that local scenario, **not a guarantee of hosted state or a global rollback**. Other failure points or connection loss can yield different outcomes. Schema notifications may already have been delivered for committed files.
+
+Stop and preserve sanitized evidence; keep merchant writes quiesced and do not deploy code requiring the missing table. Reinspect VENDORA-DEV history, all relevant objects, memberships, grants and trigger state read-only. Do **not** manually edit or repair migration history, delete membership data, rerun migrations, or issue ad-hoc corrective SQL. With separate owner approval, choose either a verified backup restoration using the approved recovery plan, or a separately designed and reviewed forward reconciliation procedure that explicitly preserves data and migration history. If neither is approved or safe, leave the system quiesced and escalate. Verify the actual state and critical workflows before any owner-approved resumption.
 
 Following an approved development migration, separately approved hosted tests must validate effective ACLs, RLS and two-merchant isolation, concurrent onboarding with separate sessions, rollback, and real Auth/email/session/cookie flows. PR #1 remains open and blocked on review and these tests; no Phase 2 work is authorized.
 

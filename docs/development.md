@@ -13,3 +13,5 @@ Apply new schema changes with versioned migrations, review RLS and grants for ev
 ## Security review gate
 
 Do not merge or deploy as production-ready until a reviewer validates both migrations and their effective privileges in an isolated real Supabase project. Exercise direct PostgREST requests for multiple users and roles, default/inherited grants, forged/expired sessions and cross-tenant identifiers. Test simultaneous onboarding in separate database sessions, failed transactions, email confirmation, recovery, session refresh and logout using real Supabase Auth and SMTP. Check redirect allowlists and canonical origins, secret injection, edge/CDN caching, rate limits, audit/monitoring, backup and recovery. Validate secure password change and session revocation settings against the deployment threat model. These checks cannot be inferred from a successful build or local PGlite test.
+
+For the VENDORA-DEV-only CLI setup and read-only pre-migration gate, see [the preflight runbook](vendora-dev-preflight.md). No migration has been authorized by that runbook.

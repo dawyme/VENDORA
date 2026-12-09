@@ -6,3 +6,6 @@ coverage/
 !.env.example
 *.tsbuildinfo
 .vercel/
+# Supabase CLI local link/cache state
+supabase/.temp/
+supabase/.branches/

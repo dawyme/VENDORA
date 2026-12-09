@@ -1,0 +1,3 @@
+import Link from 'next/link';
+import { forgotPassword } from '@/app/actions';
+export default async function Forgot({searchParams}:{searchParams:Promise<{message?:string}>}) {const {message}=await searchParams;return <main className="form-shell"><div className="form-card"><div className="eyebrow muted">ACCOUNT RECOVERY</div><h1>Reset your password.</h1><p>We’ll send you a link to get back into your account.</p>{message && <p className="message" role="status">{message}</p>}<form action={forgotPassword}><label>Email<input type="email" name="email" required autoComplete="email"/></label><button>Send recovery link ↗</button></form><p><Link href="/login">Back to sign in</Link></p></div></main>}

@@ -1,0 +1,5 @@
+export const dynamic = "force-dynamic";
+import { signOut } from '@/app/actions';
+import { supabase } from '@/lib/supabase/server';
+import { redirect } from 'next/navigation';
+export default async function Dashboard(){const client=await supabase();const {data:{user}}=await client.auth.getUser();if(!user || !user.email_confirmed_at) redirect('/login');const {data,error}=await client.from('organization_members').select('role, organizations(name)').eq('user_id',user.id).limit(1).maybeSingle();if(error) throw new Error('Unable to load your business.');if(!data) redirect('/onboarding');const org=data.organizations as unknown as {name:string} | null;return <main className="dashboard"><div className="eyebrow muted">YOUR MERCHANT HOME</div><h1>Welcome to Vendora.</h1><p>Your business. Your store. Your world.</p><div className="panel"><div className="eyebrow muted">YOUR BUSINESS</div><h2>{org?.name}</h2><p>Account: {user.email}<br/>Role: {data.role}</p><p>Your merchant account is ready. Store creation, products, orders and analytics are planned for future phases and are not yet available.</p></div><form action={signOut}><button>Sign out ↗</button></form></main>}

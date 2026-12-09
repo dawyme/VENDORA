@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 const migration = readFileSync('supabase/migrations/20261209000000_foundation.sql', 'utf8');
 test('private phase-one tables enable RLS and revoke direct writes', () => {
   for (const table of ['organizations', 'organization_members', 'merchant_profiles']) assert.match(migration, new RegExp(`alter table public\\.${table} enable row level security`));
-  assert.match(migration, /revoke insert, update, delete/);
+  assert.match(migration, /revoke all on public\.organizations/);
 });
 test('onboarding verifies caller and serializes creation', () => {
   assert.match(migration, /email_confirmed_at is not null/);

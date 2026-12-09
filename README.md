@@ -23,15 +23,15 @@ Requires Node.js 20.9+ (Node 22 recommended), npm, and a Supabase project. Use s
 
 1. `npm ci`
 2. Copy `.env.example` to `.env.local` and fill in the Supabase project URL, publishable/anon key and canonical site origin. Never commit real environment files or secrets. Never put a service-role key in the public key field.
-3. Apply `supabase/migrations/20261209000000_foundation.sql` to the **development** Supabase project using the SQL editor or Supabase CLI migration workflow.
+3. Apply both SQL files in `supabase/migrations/`, in filename order, to the **development** Supabase project using the SQL editor or Supabase CLI migration workflow. The second migration is also required on projects where the original foundation migration has already run.
 4. In Supabase Auth, enable email/password and **Confirm email**. Set the Site URL and add `http://localhost:3000/auth/callback` and `http://localhost:3000/auth/callback?next=reset-password` to the redirect allowlist (or appropriate exact URLs for your deployment). Configure an email provider and templates suitable for your environment. The confirmation and recovery templates must use the `ConfirmationURL` flow so the SSR PKCE code can be exchanged. Validate delivery and redirects in the real environment.
 5. `npm run dev`, then open http://localhost:3000. Register, confirm the email in the same browser, sign in and complete onboarding.
 
-`NEXT_PUBLIC_SITE_URL` must be the trusted canonical origin for each environment; it is used for authentication emails. Configure preview origins explicitly and use a distinct preview Supabase project. The Supabase public key is safe to expose only with correct RLS. Do not use the service-role key in this app.
+`NEXT_PUBLIC_SITE_URL` must be the trusted canonical HTTPS origin for each environment (HTTP localhost is accepted only in development mode); it is used for authentication emails. Configure preview origins explicitly and use a distinct preview Supabase project. The Supabase public key is safe to expose only with correct RLS. Do not use the service-role key in this app.
 
 ## Checks
 
-Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. See [development](docs/development.md) for integration testing and known limitations.
+Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. The test suite includes a local PGlite PostgreSQL-compatible RLS and privilege test; it is not a live Supabase test. See [development](docs/development.md) for integration testing and known limitations.
 
 ## Roadmap
 

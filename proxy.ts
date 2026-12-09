@@ -15,6 +15,8 @@ export async function proxy(request: NextRequest) {
     },
   }});
   await client.auth.getUser();
+  // Session refresh may set cookies even on otherwise public routes.
+  response.headers.set('Cache-Control', 'private, no-store');
   return response;
 }
 export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };

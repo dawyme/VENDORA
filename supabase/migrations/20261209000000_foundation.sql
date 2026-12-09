@@ -21,10 +21,12 @@ alter table public.organization_members enable row level security;
 alter table public.merchant_profiles enable row level security;
 -- The membership policy is deliberately non-recursive. No direct client writes are allowed.
 create policy "members see their own memberships" on public.organization_members for select to authenticated using (user_id = (select auth.uid()));
-create policy "members see their organizations" on public.organizations for select to authenticated using (exists (select 1 from public.organization_members m where m.organization_id = id and m.user_id = (select auth.uid())));
+create policy "members see their organizations" on public.organizations for select to authenticated using (exists (select 1 from public.organization_members m where m.organization_id = organizations.id and m.user_id = (select auth.uid())));
 create policy "members see their merchant profile" on public.merchant_profiles for select to authenticated using (exists (select 1 from public.organization_members m where m.organization_id = merchant_profiles.organization_id and m.user_id = (select auth.uid())));
+-- Supabase default privileges can grant TRUNCATE, REFERENCES and TRIGGER as well as
+-- DML. RLS does not protect TRUNCATE, so revoke ALL before granting only SELECT.
+revoke all on public.organizations, public.organization_members, public.merchant_profiles from public, anon, authenticated;
 grant select on public.organizations, public.organization_members, public.merchant_profiles to authenticated;
-revoke insert, update, delete on public.organizations, public.organization_members, public.merchant_profiles from anon, authenticated;
 
 -- Atomic owner onboarding; the lock prevents concurrent duplicate submissions for one user.
 create function public.create_merchant_organization(business_name text) returns uuid

@@ -28,7 +28,7 @@ async function waitForLock(admin, pid) {
 const migrations = ['20261209000000_foundation.sql', '20261209000001_restrict_client_privileges.sql', '20261209000002_initial_onboarding.sql'];
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-test('two-session PostgreSQL onboarding: isolation, conflicts, rollback and retry', { timeout: 120000 }, async () => {
+test('two-session PostgreSQL onboarding: isolation, conflicts, rollback and retry', { timeout: 120000 }, async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'vendora-test-postgres-'));
   const port = await freePort();
   const database = new EmbeddedPostgres({ databaseDir: path.join(dir, 'data'), user: 'postgres', password: 'local-disposable-test', port, persistent: false, postgresFlags: ['-c', 'listen_addresses=127.0.0.1'], onLog: () => {}, onError: () => {} });
@@ -48,13 +48,62 @@ test('two-session PostgreSQL onboarding: isolation, conflicts, rollback and retr
       grant usage on schema auth to anon, authenticated;
       alter default privileges in schema public grant all on tables to anon, authenticated;`);
     const load = async file => readFile(`supabase/migrations/${file}`, 'utf8');
+    await t.test('all three migrations apply in order to a pristine database and isolate onboarding records', async () => {
+      await admin.query('create database vendora_clean');
+      const clean = await connect('vendora_clean');
+      await clean.query(`create schema auth; create table auth.users (id uuid primary key, email_confirmed_at timestamptz);
+        create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+        grant usage on schema auth to anon, authenticated;
+        alter default privileges in schema public grant all on tables to anon, authenticated;`);
+      assert.equal((await clean.query("select count(*)::int as n from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p')")).rows[0].n, 0);
+      for (const file of migrations) {
+        await clean.query('begin');
+        try { await clean.query(await load(file)); await clean.query('commit'); }
+        catch (error) { await clean.query('rollback'); throw error; }
+      }
+      const tables = await clean.query("select relname, relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' order by relname");
+      assert.deepEqual(tables.rows.map(row => row.relname), ['initial_merchant_onboardings', 'merchant_profiles', 'organization_members', 'organizations']);
+      assert.ok(tables.rows.every(row => row.relrowsecurity));
+      const privileges = await clean.query(`select
+        has_table_privilege('anon','public.initial_merchant_onboardings','select') as anon_select,
+        has_table_privilege('authenticated','public.initial_merchant_onboardings','select') as auth_select,
+        has_table_privilege('authenticated','public.initial_merchant_onboardings','insert') as auth_insert,
+        has_table_privilege('authenticated','public.initial_merchant_onboardings','update') as auth_update,
+        has_table_privilege('authenticated','public.initial_merchant_onboardings','delete') as auth_delete,
+        has_table_privilege('authenticated','public.initial_merchant_onboardings','truncate') as auth_truncate,
+        has_table_privilege('authenticated','public.initial_merchant_onboardings','references') as auth_references,
+        has_table_privilege('authenticated','public.initial_merchant_onboardings','trigger') as auth_trigger`);
+      assert.deepEqual(privileges.rows[0], { anon_select: false, auth_select: true, auth_insert: false, auth_update: false, auth_delete: false, auth_truncate: false, auth_references: false, auth_trigger: false });
+      const func = await clean.query("select prosecdef, proconfig, has_function_privilege('anon',oid,'execute') as anon_execute, has_function_privilege('authenticated',oid,'execute') as auth_execute from pg_proc where oid='public.create_merchant_organization(text)'::regprocedure");
+      assert.deepEqual(func.rows[0], { prosecdef: true, proconfig: ['search_path=""'], anon_execute: false, auth_execute: true });
+      await clean.query('insert into auth.users values ($1, now()), ($2, now())', [id(101), id(102)]);
+      await clean.query('set role authenticated');
+      await clean.query("select set_config('request.jwt.claim.sub',$1,false)", [id(101)]);
+      const first = (await clean.query("select public.create_merchant_organization('First') as id")).rows[0].id;
+      await clean.query("select set_config('request.jwt.claim.sub',$1,false)", [id(102)]);
+      const second = (await clean.query("select public.create_merchant_organization('Second') as id")).rows[0].id;
+      assert.notEqual(first, second);
+      const visible = await clean.query('select user_id, organization_id from public.initial_merchant_onboardings');
+      assert.deepEqual(visible.rows, [{ user_id: id(102), organization_id: second }]);
+      assert.equal((await clean.query('select * from public.initial_merchant_onboardings where user_id=$1', [id(101)])).rows.length, 0);
+      await assert.rejects(clean.query('update public.initial_merchant_onboardings set initial_business_name=$1 where user_id=$2', ['Attack', id(101)]), error => error.code === '42501');
+      await clean.query('reset role'); await clean.query('set role anon');
+      await assert.rejects(clean.query('select * from public.initial_merchant_onboardings'), error => error.code === '42501');
+      await assert.rejects(clean.query("select public.create_merchant_organization('Anonymous')"), error => error.code === '42501');
+    });
     await admin.query(await load(migrations[0])); await admin.query(await load(migrations[1]));
     // The upgrade must stop rather than guessing which legacy membership is initial.
     await admin.query('insert into auth.users values ($1, now())', [id(99)]);
     const legacy = (await admin.query("insert into public.organizations(name) values ('Legacy') returning id")).rows[0].id;
     await admin.query("insert into public.organization_members(organization_id,user_id,role) values ($1,$2,'owner')", [legacy, id(99)]);
+    const originalFunction = (await admin.query("select pg_get_functiondef('public.create_merchant_organization(text)'::regprocedure) as definition")).rows[0].definition;
+    await admin.query('begin');
     await assert.rejects(admin.query(await load(migrations[2])), /reviewed onboarding reconciliation/);
+    await assert.rejects(admin.query('select 1'), error => error.code === '25P02');
+    await admin.query('rollback');
     assert.equal((await admin.query("select to_regclass('public.initial_merchant_onboardings') as name")).rows[0].name, null);
+    assert.equal((await admin.query("select pg_get_functiondef('public.create_merchant_organization(text)'::regprocedure) as definition")).rows[0].definition, originalFunction);
+    assert.equal((await admin.query('select count(*)::int as n from public.organization_members where user_id=$1', [id(99)])).rows[0].n, 1);
     await admin.query('delete from public.organizations where id=$1', [legacy]);
     await admin.query(await load(migrations[2]));
     await a.query("set statement_timeout = '10s'"); await b.query("set statement_timeout = '10s'");

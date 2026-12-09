@@ -23,8 +23,10 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "embedded-postgres": "17.12.0-beta.19",
     "eslint": "^9",
     "eslint-config-next": "^16.0.0",
+    "pg": "^8.23.1",
     "tailwindcss": "^4.1.0",
     "typescript": "^5"
   },

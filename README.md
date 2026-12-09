@@ -11,7 +11,7 @@ Vendora is an early-stage commerce platform intended to bring independent stores
 - Verified-merchant onboarding and a protected, database-backed merchant home.
 - Initial organization tenancy and PostgreSQL RLS migration.
 
-Store building, products, orders, payments, marketplace, staff invitations, analytics, and all later-phase functionality are **not implemented**. One initial organization per account is currently supported; multiple stores and organization management are future work.
+Store building, products, orders, payments, marketplace, staff invitations, analytics, and all later-phase functionality are **not implemented**. Each account may create one initial business; membership in other organizations remains possible. Creating additional businesses and managing organizations are future work.
 
 ## Architecture and technology
 
@@ -23,7 +23,7 @@ Requires Node.js 20.9+ (Node 22 recommended), npm, and a Supabase project. Use s
 
 1. `npm ci`
 2. Copy `.env.example` to `.env.local` and fill in the Supabase project URL, publishable/anon key and canonical site origin. Never commit real environment files or secrets. Never put a service-role key in the public key field.
-3. Apply both SQL files in `supabase/migrations/`, in filename order, to the **development** Supabase project using the SQL editor or Supabase CLI migration workflow. The second migration is also required on projects where the original foundation migration has already run.
+3. Do not apply hosted migrations without the approvals in the [VENDORA-DEV preflight](docs/vendora-dev-preflight.md). The three files in `supabase/migrations/` must be applied in filename order using the Supabase CLI. Before any migration inspect existing memberships; the third migration deliberately aborts if any exist, requiring separate reviewed reconciliation. Quiesce merchant writes before migration.
 4. In Supabase Auth, enable email/password and **Confirm email**. Set the Site URL and add `http://localhost:3000/auth/callback` and `http://localhost:3000/auth/callback?next=reset-password` to the redirect allowlist (or appropriate exact URLs for your deployment). Configure an email provider and templates suitable for your environment. The confirmation and recovery templates must use the `ConfirmationURL` flow so the SSR PKCE code can be exchanged. Validate delivery and redirects in the real environment.
 5. `npm run dev`, then open http://localhost:3000. Register, confirm the email in the same browser, sign in and complete onboarding.
 
@@ -31,7 +31,7 @@ Requires Node.js 20.9+ (Node 22 recommended), npm, and a Supabase project. Use s
 
 ## Checks
 
-Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. The test suite includes a local PGlite PostgreSQL-compatible RLS and privilege test; it is not a live Supabase test. See [development](docs/development.md) for integration testing and known limitations.
+Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. The test suite includes PGlite checks and a disposable local PostgreSQL 17 two-session concurrency test. These are not live Supabase tests; the PostgreSQL test requires a supported platform and a non-root user. See [development](docs/development.md) for integration testing and known limitations.
 
 ## Roadmap
 

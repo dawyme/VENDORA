@@ -96,7 +96,7 @@ If a backup cannot be created, a restore cannot be tested, or required coverage 
 
 ## Development approval gate — no migration now
 
-The local migration order is `20261209000000_foundation.sql`, then `20261209000001_restrict_client_privileges.sql` (the corrective privilege migration). Confirm both files and remote migration history before any future action. **No hosted migration or dry run is authorized now.** After separate owner approval of the preflight, backup/restore plan, and a specific dry run, a non-applying preview may be reviewed:
+The local migration order is `20261209000000_foundation.sql`, `20261209000001_restrict_client_privileges.sql` (corrective privileges), then `20261209000002_initial_onboarding.sql` (one-time onboarding marker). Confirm all three files and remote migration history before any future action. Before **any** migration, inspect whether `public.organization_members` exists and, if so, privately inspect all existing memberships and their owner/user relationships. Quiesce merchant writes and maintain that quiescence throughout migration; verify the CLI executes the third migration atomically so its table lock covers the precheck and replacement function. The third migration intentionally aborts on any existing membership: do not delete or silently select an organization to make it pass. Obtain a separately reviewed reconciliation plan for any existing data. **No hosted migration or dry run is authorized now.** After separate owner approval of the preflight, backup/restore plan, and a specific dry run, a non-applying preview may be reviewed:
 
 ```sh
 verify_dev_link && npx --yes supabase@3.5.0 db push --remote=iuqucirynsvrbhnxzhyi --dry-run --skip-vault

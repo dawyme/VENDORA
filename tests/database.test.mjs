@@ -25,6 +25,7 @@ test('migration enforces tenant isolation, grants, verification and atomic onboa
     `);
     await db.exec(readFileSync('supabase/migrations/20261209000000_foundation.sql', 'utf8'));
     await db.exec(readFileSync('supabase/migrations/20261209000001_restrict_client_privileges.sql', 'utf8'));
+    await db.exec(readFileSync('supabase/migrations/20261209000002_initial_onboarding.sql', 'utf8'));
     const asUser = async id => { await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${id}', false)`); };
     const admin = async () => db.exec('reset role');
     const one = '00000000-0000-4000-8000-000000000001';
@@ -33,7 +34,7 @@ test('migration enforces tenant isolation, grants, verification and atomic onboa
     const four = '00000000-0000-4000-8000-000000000004';
     await asUser(one);
     const firstId = (await db.query("select public.create_merchant_organization('First business') as id")).rows[0].id;
-    await assert.rejects(db.query("select public.create_merchant_organization('Duplicate')"), /already exists/);
+    await assert.rejects(db.query("select public.create_merchant_organization('Duplicate')"), /different business details/);
     await admin(); await asUser(two);
     await db.query("select public.create_merchant_organization('Second business')");
     for (const table of ['organizations', 'organization_members', 'merchant_profiles']) {

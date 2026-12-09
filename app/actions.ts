@@ -2,6 +2,7 @@
 import { redirect } from 'next/navigation';
 import { supabase } from '@/lib/supabase/server';
 import { siteOrigin } from '@/lib/site-url.mjs';
+import { createInitialBusiness } from '@/lib/onboarding.mjs';
 
 function value(data: FormData, key: string) { return String(data.get(key) || '').trim(); }
 function fail(path: string, message: string): never { redirect(`${path}?message=${encodeURIComponent(message)}`); }
@@ -44,7 +45,10 @@ export async function onboard(data: FormData) {
   const client = await supabase();
   const { data: { user } } = await client.auth.getUser();
   if (!user) redirect('/login');
-  const { error } = await client.rpc('create_merchant_organization', { business_name: name });
-  if (error) fail('/onboarding', 'Unable to create your business. Please try again.');
-  redirect('/dashboard');
+  const { error } = await createInitialBusiness(client, name);
+  if (!error) redirect('/dashboard');
+  if (error.code === 'P1002') fail('/onboarding', 'Initial onboarding was already completed with different business details.');
+  if (error.code === 'P1003') fail('/onboarding', 'Your initial business is no longer accessible. Contact support.');
+  if (error.code === 'RETRY_EXHAUSTED') fail('/onboarding', 'Onboarding is busy. Please try again.');
+  fail('/onboarding', 'Unable to create your business. Please try again.');
 }

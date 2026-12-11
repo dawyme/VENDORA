@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { dataDir } from '@electric-sql/pglite-prepopulatedfs';
 
 test('migration enforces tenant isolation, grants, verification and atomic onboarding', async () => {
-  const db = new PGlite();
+  const db = await PGlite.create({ loadDataDir: await dataDir() });
   try {
     // Approximate relevant Supabase roles, default privileges and auth.uid(). This
     // does not replace testing against the real Supabase stack and PostgREST.

@@ -129,3 +129,70 @@ test('migration enforces tenant isolation, grants, verification and atomic onboa
     assert.equal(props.rows[0].auth_execute, true);
   } finally { await db.close(); }
 });
+
+test('phase-two stores are private until published and supplier records remain tenant scoped', async () => {
+  const db = await PGlite.create({ loadDataDir: await dataDir() });
+  try {
+    await db.exec(`
+      create role anon nologin; create role authenticated nologin;
+      create schema auth;
+      create table auth.users (id uuid primary key, email_confirmed_at timestamptz, raw_user_meta_data jsonb not null default '{}'::jsonb);
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+      $$;
+      grant usage on schema auth to anon, authenticated;
+      insert into auth.users(id,email_confirmed_at) values
+        ('10000000-0000-4000-8000-000000000001',now()),
+        ('10000000-0000-4000-8000-000000000002',now());
+    `);
+    for (const file of [
+      '20261209000000_foundation.sql', '20261209000001_restrict_client_privileges.sql',
+      '20261209000002_initial_onboarding.sql', '20261212210000_phase_two_stores_suppliers.sql',
+    ]) await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
+    const userA = '10000000-0000-4000-8000-000000000001';
+    const userB = '10000000-0000-4000-8000-000000000002';
+    const setUser = async (id) => db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${id}', false)`);
+    const reset = async () => db.exec('reset role');
+    await setUser(userA);
+    const orgA = (await db.query("select public.create_merchant_organization('Merchant Alpha') as id")).rows[0].id;
+    const storeId = (await db.query(`select public.save_store(null, $1, 'Alpha Shop', 'alpha-shop', 'A small independent shop', null, '#183d2c', '#d4f277', 'botanical', '[{"type":"hero"},{"type":"featured-products"}]'::jsonb, '', '') as id`, [orgA])).rows[0].id;
+    assert.equal((await db.query("select public.get_published_store('alpha-shop') as store")).rows[0].store, null);
+    await db.query('select public.set_store_publication($1, true)', [storeId]);
+    const published = (await db.query("select public.get_published_store('alpha-shop') as store")).rows[0].store;
+    assert.equal(published.name, 'Alpha Shop');
+    assert.equal(published.slug, 'alpha-shop');
+    assert.equal('organization_id' in published, false);
+    assert.equal('created_by' in published, false);
+    assert.equal((await db.query('select * from public.supplier_connections')).rows.length, 0);
+    await reset(); await setUser(userB);
+    const orgB = (await db.query("select public.create_merchant_organization('Merchant Beta') as id")).rows[0].id;
+    await reset();
+    await db.query(`insert into public.supplier_connections (organization_id,provider_key,display_name,supplier_type)
+      values ($1,'test_supplier','Test Supplier','custom'),($2,'test_supplier','Test Supplier','custom')`, [orgA, orgB]);
+    const connectionA = (await db.query("select id from public.supplier_connections where organization_id=$1", [orgA])).rows[0].id;
+    await db.query(`insert into public.supplier_products (organization_id,connection_id,external_product_id,name)
+      values ($1,$2,'external-product-1','Normalized product')`, [orgA, connectionA]);
+    await assert.rejects(db.query(`insert into public.supplier_products (organization_id,connection_id,external_product_id,name)
+      values ($1,$2,'external-product-1','Duplicate')`, [orgA, connectionA]), /unique constraint/);
+    const connectionIds = (await db.query('select id from public.supplier_connections order by organization_id')).rows;
+    assert.equal(connectionIds.length, 2);
+    await setUser(userA);
+    assert.equal((await db.query('select * from public.stores')).rows.length, 1);
+    assert.equal((await db.query('select * from public.supplier_connections')).rows.length, 1);
+    assert.equal((await db.query('select * from public.supplier_products')).rows.length, 1);
+    await assert.rejects(db.exec("insert into public.supplier_connections (organization_id,provider_key,display_name,supplier_type) values ('10000000-0000-4000-8000-000000000002','bad_provider','Nope','custom')"), /permission denied/);
+    await reset(); await setUser(userB);
+    assert.equal((await db.query('select * from public.stores')).rows.length, 0);
+    assert.equal((await db.query('select * from public.supplier_connections')).rows.length, 1);
+    assert.equal((await db.query('select * from public.supplier_products')).rows.length, 0);
+    await reset(); await db.exec("set role anon; select set_config('request.jwt.claim.sub', '', false)");
+    assert.equal((await db.query("select public.get_published_store('alpha-shop') as store")).rows[0].store.name, 'Alpha Shop');
+    await assert.rejects(db.query('select * from public.stores'), /permission denied/);
+    for (const table of ['stores', 'supplier_connections', 'merchant_products', 'supplier_products', 'supplier_variants', 'supplier_product_mappings', 'supplier_inventory', 'supplier_sync_runs']) {
+      const result = await db.query(`select relrowsecurity from pg_class where oid='public.${table}'::regclass`);
+      assert.equal(result.rows[0].relrowsecurity, true, `${table} has RLS enabled`);
+    }
+    const columns = (await db.query("select column_name from information_schema.columns where table_schema='public' and table_name='supplier_connections'")).rows.map((row) => row.column_name);
+    assert.equal(columns.some((name) => /token|secret|credential|api_key/i.test(name)), false);
+  } finally { await db.close(); }
+});

@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation';
 import { supabase } from '@/lib/supabase/server';
 import { siteOrigin } from '@/lib/site-url.mjs';
 import { createInitialBusiness } from '@/lib/onboarding.mjs';
+import { revalidatePath } from 'next/cache';
+import { requireMerchant } from '@/lib/merchant';
 
 function value(data: FormData, key: string) { return String(data.get(key) || '').trim(); }
 function fail(path: string, message: string): never { redirect(`${path}?message=${encodeURIComponent(message)}`); }
@@ -51,4 +53,53 @@ export async function onboard(data: FormData) {
   if (error.code === 'P1003') fail('/onboarding', 'Your initial business is no longer accessible. Contact support.');
   if (error.code === 'RETRY_EXHAUSTED') fail('/onboarding', 'Onboarding is busy. Please try again.');
   fail('/onboarding', 'Unable to create your business. Please try again.');
+}
+
+const colorValue = (input: FormDataEntryValue | null, fallback: string) => {
+  const color = String(input || fallback).trim();
+  return /^#[0-9a-fA-F]{6}$/.test(color) ? color : fallback;
+};
+const allowedThemes = new Set(['botanical', 'atelier', 'horizon']);
+const allowedSections = new Set(['hero', 'featured-products', 'story', 'newsletter']);
+
+export async function saveStore(data: FormData) {
+  const { client, organizationId } = await requireMerchant();
+  const name = value(data, 'name');
+  const slug = value(data, 'slug').toLowerCase();
+  const description = value(data, 'description');
+  const logoUrl = value(data, 'logo_url');
+  const theme = value(data, 'theme_key');
+  const storeId = value(data, 'store_id') || null;
+  const sections = data.getAll('sections').map(String).filter((section) => allowedSections.has(section));
+  const safeSections = [...new Set(sections.length ? sections : ['hero', 'featured-products', 'story'])];
+  if (name.length < 2 || name.length > 100 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length < 3 || slug.length > 48) {
+    fail(storeId ? `/dashboard/stores/${storeId}` : '/dashboard/stores', 'Enter a store name and a unique lowercase URL slug (3–48 characters).');
+  }
+  if (description.length > 1000 || (logoUrl && (!logoUrl.startsWith('https://') || logoUrl.length > 2048))) {
+    fail(storeId ? `/dashboard/stores/${storeId}` : '/dashboard/stores', 'Check the description and secure logo URL.');
+  }
+  if (!allowedThemes.has(theme)) fail(storeId ? `/dashboard/stores/${storeId}` : '/dashboard/stores', 'Choose an available theme.');
+  const { data: savedId, error } = await client.rpc('save_store', {
+    p_store_id: storeId, p_organization_id: organizationId, p_name: name, p_slug: slug,
+    p_description: description, p_logo_url: logoUrl || null,
+    p_primary_color: colorValue(data.get('primary_color'), '#183d2c'),
+    p_accent_color: colorValue(data.get('accent_color'), '#d4f277'), p_theme_key: theme,
+    p_homepage_sections: safeSections.map((type) => ({ type })),
+    p_seo_title: value(data, 'seo_title'), p_seo_description: value(data, 'seo_description'),
+  });
+  if (error || !savedId) fail(storeId ? `/dashboard/stores/${storeId}` : '/dashboard/stores', 'Could not save the store. Check that its URL is available and try again.');
+  revalidatePath('/dashboard'); revalidatePath('/dashboard/stores'); revalidatePath(`/dashboard/stores/${savedId}`);
+  redirect(`/dashboard/stores/${savedId}?saved=1`);
+}
+
+export async function setStorePublication(data: FormData) {
+  const { client } = await requireMerchant();
+  const storeId = value(data, 'store_id');
+  const slug = value(data, 'slug');
+  const published = data.get('published') === 'true';
+  if (!storeId) fail('/dashboard/stores', 'Store not found.');
+  const { error } = await client.rpc('set_store_publication', { p_store_id: storeId, p_published: published });
+  if (error) fail(`/dashboard/stores/${storeId}`, 'Could not update store publication.');
+  revalidatePath('/dashboard'); revalidatePath('/dashboard/stores'); revalidatePath(`/dashboard/stores/${storeId}`); revalidatePath(`/s/${slug}`);
+  redirect(`/dashboard/stores/${storeId}?published=${published ? '1' : '0'}`);
 }

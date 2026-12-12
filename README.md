@@ -2,49 +2,55 @@
 
 **Your Business. Your Store. Your World.**
 
-Vendora is an early-stage commerce platform intended to bring independent stores, a multi-vendor marketplace, and business management together. This repository currently contains the Phase 1 foundation, not a production-ready commerce platform.
+Vendora is an early-stage commerce platform for independent storefronts, a future multi-vendor marketplace, and a provider-neutral supplier ecosystem. Phase 2 adds a merchant workspace, configurable independent storefronts, and the initial supplier adapter/data foundations. This is not a production-ready commerce platform; orders, payments, product editing, live supplier integrations and a full visual editor are not complete.
 
-## What's here
+## What's implemented
 
-- Responsive landing page and original wordmark.
 - Supabase Auth registration, email confirmation, sign-in, sign-out and password recovery.
-- Verified-merchant onboarding and a protected, database-backed merchant home.
-- Initial organization tenancy and PostgreSQL RLS migration.
+- Verified-merchant onboarding, private user profiles, organization membership and PostgreSQL RLS.
+- Responsive merchant overview with organization-scoped store/product counts and deliberately blank sales/order metrics where no real transactions exist.
+- Store drafts with unique slugs, brand colors, theme presets, selected homepage sections, basic SEO fields, secure logo URLs, private previews and owner/admin publication controls.
+- Public published storefront route at `/s/[slug]` with a curated database projection, responsive themes and SEO/social metadata. Draft stores are not returned publicly.
+- Provider-independent supplier adapter types, a registry/factory, capability checks, normalized product/inventory validators, credential-envelope encryption helpers, and paid-order fulfilment guards.
+- Additive Phase 2 database migration for stores and tenant-isolated supplier/catalog/synchronization foundations.
 
-Store building, products, orders, payments, marketplace, staff invitations, analytics, and all later-phase functionality are **not implemented**. Each account may create one initial business; membership in other organizations remains possible. Creating additional businesses and managing organizations are future work.
+## Honest product boundaries
+
+No supplier adapters are registered; no supplier is connected, verified, or activated. Printify, Printful and other providers remain future integration targets. Supplier credential encryption is a server-side building block; there is not yet a durable credential vault or connection workflow. Sync tables and normalized schemas are foundations, not an active scheduler or supplier API integration. Automatic sync defaults off. No real supplier orders can be submitted.
+
+The product/order/customer/marketing/settings navigation is shown as planned work. Merchant product creation, orders, payments, customer management, sales analytics, logo file uploads, editable section content and drag-and-drop page editing are not implemented. Store themes are fixed, professional starting layouts—not a full theme marketplace. Do not interpret placeholders or blank metrics as live business data.
 
 ## Architecture and technology
 
-Next.js App Router, React, TypeScript and Tailwind CSS serve the interface and server actions. Supabase supplies PostgreSQL and Auth; `@supabase/ssr` handles cookie-based sessions. RLS protects merchant data even if the public API is called directly. The intended deployment target is Vercel. See [database architecture](docs/database.md) and [development](docs/development.md).
+Next.js App Router, React, TypeScript and Tailwind CSS serve the interface and server actions. Supabase supplies PostgreSQL and Auth; `@supabase/ssr` handles cookie-based sessions. RLS scopes tenant records to organization membership. Public storefront reads use a security-definer function returning only explicitly curated public fields; private store, organization and account identifiers are never part of that projection. See [database architecture](docs/database.md), [security review](docs/security-review.md) and [development](docs/development.md).
 
 ## Getting started
 
-Requires Node.js 20.9+ (Node 22 recommended), npm, and a Supabase project. Use separate Supabase projects for development, preview and production.
+Requires Node.js 20.9+ (Node 22 recommended), npm, and an isolated Supabase project. Use separate Supabase projects for development, preview and production.
 
 1. `npm ci`
 2. Copy `.env.example` to `.env.local` and fill in the Supabase project URL, publishable/anon key and canonical site origin. Never commit real environment files or secrets. Never put a service-role key in the public key field.
-3. Do not apply hosted migrations without the approvals in the [VENDORA-DEV preflight](docs/vendora-dev-preflight.md). The three files in `supabase/migrations/` must be applied in filename order using the Supabase CLI. Before any migration inspect existing memberships; the third migration deliberately aborts if any exist, requiring separate reviewed reconciliation. Quiesce merchant writes before migration.
-4. In Supabase Auth, enable email/password and **Confirm email**. Set the Site URL and add `http://localhost:3000/auth/callback` and `http://localhost:3000/auth/callback?next=reset-password` to the redirect allowlist (or appropriate exact URLs for your deployment). Configure an email provider and templates suitable for your environment. The confirmation and recovery templates must use the `ConfirmationURL` flow so the SSR PKCE code can be exchanged. Validate delivery and redirects in the real environment.
+3. Review migrations in `supabase/migrations/` in filename order. This repository's existing preflight/runbook restrictions remain in effect; use a disposable local or isolated development project only after following the approval steps. Phase 2's additive migration has **not** been deployed by this implementation. Never deploy migrations to production from this work.
+4. In isolated Supabase Auth, enable email/password and **Confirm email**. Set the Site URL and add the exact local callback URLs used by the application to the redirect allowlist. Configure and validate email delivery.
 5. `npm run dev`, then open http://localhost:3000. Register, confirm the email in the same browser, sign in and complete onboarding.
 
-`NEXT_PUBLIC_SITE_URL` must be the trusted canonical HTTPS origin for each environment (HTTP localhost is accepted only in development mode); it is used for authentication emails. Configure preview origins explicitly and use a distinct preview Supabase project. The Supabase public key is safe to expose only with correct RLS. Do not use the service-role key in this app.
+`NEXT_PUBLIC_SITE_URL` must be the trusted canonical HTTPS origin for each environment (HTTP localhost is accepted only in development mode); it is used for authentication emails. Configure preview origins explicitly and use a distinct preview Supabase project. The Supabase public key is safe to expose only with correct RLS. Do not use a service-role key in this app.
 
 ## Checks
 
-Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. The test suite includes PGlite checks and a disposable local PostgreSQL 17 two-session concurrency test. These are not live Supabase tests; the PostgreSQL test requires a supported platform and a non-root user. See [development](docs/development.md) for integration testing and known limitations.
+Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. Tests include Phase 1 protections, Phase 2 store-publication and tenant-isolation checks, supplier contract/normalization/credential/fulfilment guard checks, PGlite, and a disposable local PostgreSQL concurrency test. They are not live Supabase or production-verification tests. See [development](docs/development.md).
 
 ## Roadmap
 
-1. Foundation: authentication, tenancy and onboarding (current).
-2. Store creation and customization.
-3. Products, inventory, customers and orders.
-4. Payments and reconciliation.
-5. Central marketplace.
-6. Subscriptions and administration.
-7. Suppliers, AI and marketing.
-8. Production readiness, security and performance validation.
+1. Foundation: authentication, tenancy and onboarding.
+2. Independent store building and provider-neutral supplier foundation (current Phase 2 work).
+3. Merchant-owned products, variants, inventory, customers and orders.
+4. Payments, fulfilment workflows and reconciliation.
+5. Central multi-vendor marketplace.
+6. Supplier integrations, explicit sync controls, marketing and business automation.
+7. Global commerce, AI capabilities and production-readiness work.
 
-Later phases require review and approval before implementation. Planned functionality is not a promise that integrations or compliance requirements have been completed.
+Planned functionality is not a promise that integrations, payments or compliance requirements have been completed.
 
 ## Contributing
 

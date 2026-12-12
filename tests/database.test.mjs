@@ -12,7 +12,7 @@ test('migration enforces tenant isolation, grants, verification and atomic onboa
     await db.exec(`
       create role anon nologin; create role authenticated nologin;
       create schema auth;
-      create table auth.users (id uuid primary key, email_confirmed_at timestamptz);
+      create table auth.users (id uuid primary key, email_confirmed_at timestamptz, raw_user_meta_data jsonb not null default '{}'::jsonb);
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
       $$;
@@ -27,12 +27,72 @@ test('migration enforces tenant isolation, grants, verification and atomic onboa
     await db.exec(readFileSync('supabase/migrations/20261209000000_foundation.sql', 'utf8'));
     await db.exec(readFileSync('supabase/migrations/20261209000001_restrict_client_privileges.sql', 'utf8'));
     await db.exec(readFileSync('supabase/migrations/20261209000002_initial_onboarding.sql', 'utf8'));
+    await db.exec("update auth.users set raw_user_meta_data = '{\"display_name\":\"Existing User\"}' where id = '00000000-0000-4000-8000-000000000001'");
+    await db.exec(readFileSync('supabase/migrations/20261212194925_user_profiles.sql', 'utf8'));
     const asUser = async id => { await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${id}', false)`); };
     const admin = async () => db.exec('reset role');
     const one = '00000000-0000-4000-8000-000000000001';
     const two = '00000000-0000-4000-8000-000000000002';
     const three = '00000000-0000-4000-8000-000000000003';
     const four = '00000000-0000-4000-8000-000000000004';
+
+    // Migration backfills existing Auth users.
+    const backfilled = await db.query(
+      'select id, display_name from public.user_profiles order by id'
+    );
+    assert.equal(backfilled.rows.length, 4);
+    assert.equal(backfilled.rows.find(row => row.id === one).display_name, 'Existing User');
+    assert.equal(backfilled.rows.find(row => row.id === two).display_name, null);
+
+    // New Auth users receive a profile automatically through the Auth trigger.
+    const five = '00000000-0000-4000-8000-000000000005';
+    await db.query(
+      "insert into auth.users (id, email_confirmed_at, raw_user_meta_data) values ($1, now(), $2::jsonb)",
+      [five, JSON.stringify({ display_name: 'New User' })]
+    );
+    const created = await db.query(
+      'select id, display_name from public.user_profiles where id = $1',
+      [five]
+    );
+    assert.equal(created.rows.length, 1);
+    assert.equal(created.rows[0].display_name, 'New User');
+
+    // Profiles are private and users can update only their own editable fields.
+    await asUser(one);
+    assert.equal((await db.query('select * from public.user_profiles')).rows.length, 1);
+    assert.equal((await db.query('select * from public.user_profiles where id = $1', [two])).rows.length, 0);
+    await db.query(
+      "update public.user_profiles set display_name = 'Updated Name' where id = $1",
+      [one]
+    );
+    assert.equal(
+      (await db.query('select display_name from public.user_profiles where id = $1', [one])).rows[0].display_name,
+      'Updated Name'
+    );
+    assert.equal(
+      (await db.query('update public.user_profiles set display_name = $1 where id = $2 returning id', ['Intrusion', two])).rows.length,
+      0
+    );
+    await assert.rejects(
+      db.exec("update public.user_profiles set id = '00000000-0000-4000-8000-000000000005'"),
+      /permission denied/
+    );
+    await assert.rejects(
+      db.exec('update public.user_profiles set updated_at = now()'),
+      /permission denied/
+    );
+    await assert.rejects(
+      db.exec("insert into public.user_profiles (id) values ('00000000-0000-4000-8000-000000000005')"),
+      /permission denied/
+    );
+    await assert.rejects(db.exec('delete from public.user_profiles'), /permission denied/);
+    await assert.rejects(db.exec('truncate public.user_profiles'), /permission denied/);
+
+    await admin();
+    await db.exec("set role anon; select set_config('request.jwt.claim.sub', '', false)");
+    await assert.rejects(db.query('select * from public.user_profiles'), /permission denied/);
+    await admin();
+
     await asUser(one);
     const firstId = (await db.query("select public.create_merchant_organization('First business') as id")).rows[0].id;
     await assert.rejects(db.query("select public.create_merchant_organization('Duplicate')"), /different business details/);

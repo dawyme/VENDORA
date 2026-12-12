@@ -1,0 +1,21 @@
+# Database architecture
+
+## Phase 1 implemented
+
+`auth.users` (managed by Supabase) owns identities. `organizations` contains a business name. `organization_members` maps an auth user to an organization and role (`owner`, `admin`, `staff`); the composite key prevents duplicate memberships and the user index supports membership lookups. `merchant_profiles` is a one-to-one extension of an organization. Foreign keys cascade on deletion. These tables contain no public marketplace data.
+
+RLS grants an authenticated user read access only to their own membership rows and associated organization and merchant profile. Anonymous users have no policies. Client table privileges are revoked before granting authenticated SELECT only, including revoking TRUNCATE, which RLS cannot restrict. `initial_merchant_onboardings` has a primary key on `user_id`, an original normalized business name, and a unique organization reference; its SELECT policy additionally requires current membership. Its foreign key restricts organization deletion until a future lifecycle design handles the marker. No client can write the marker directly.
+
+The verified caller's `SECURITY DEFINER` RPC has an empty search path and atomically creates organization, owner membership, profile and onboarding marker. A unique marker enforces one initial onboarding per user at any isolation level without limiting memberships. Replays require the same original name and current membership; differing input or lost membership fails. Concurrent marker conflicts and serialization failures must be retried through a new RPC transaction, never inside the failed transaction. The app retries only those codes with a bounded number of attempts. An invited user can still onboard independently. Additional business creation and invitations require separately authorized future workflows; they are not implemented. Service role bypasses RLS and must remain server-only and tightly controlled.
+
+This is a foundation, not a complete authorization model. Future actions must check tenant membership and appropriate role on the server **and** in database policies. Before release, test isolation with multiple real users and all roles, including direct REST calls, concurrent onboarding and anonymous requests. Never use service role to bypass tenant authorization.
+
+## Future design (not migrated)
+
+Stores belong to organizations; domains and themes belong to stores. Products, variants, categories, collections and inventory belong to stores, with composite constraints preventing cross-tenant references. Customers, addresses, carts, orders, order items, payments, refunds, transactions and shipments need explicit ownership, immutable monetary snapshots, status constraints and provider idempotency keys. Supplier connections, supplier products and sync records need unique external identifiers and encrypted server-side credentials. Reviews, discounts, subscriptions and configurable plans, commissions, settlements, notifications, support tickets, audit logs and platform settings require purpose-specific authorization. Public marketplace listings should be exposed through intentionally curated, published projections rather than unrestricted private tables. Payment and webhook records require verified signatures, idempotency and auditability. Index foreign keys and access paths; paginate and minimize selected fields.
+
+These are design directions, not an implemented schema. Model and threat-review each phase before migration; do not expose private merchant data through public views or broad policies.
+
+## Migration compatibility
+
+Apply all three migrations in order only after the approved preflight. The second repeats the privilege lockdown; the third stops if any legacy membership exists rather than guessing ownership. Quiesce merchant writes, inspect membership records and migration history before starting, and confirm the CLI executes the third migration atomically with its table lock. A nonempty installation requires a separately designed and approved reconciliation, not deletion or automatic selection. Verify effective grants including inherited roles and Supabase default privileges on the target project. Local PGlite tests model selected roles and defaults, not the entire Supabase deployment.

@@ -1,0 +1,3 @@
+export default function DashboardLoading() {
+  return <div className="workspace-loading" aria-busy="true" aria-live="polite"><span className="sr-only">Loading your Vendora workspace…</span><aside><div className="loading-brand"/><div className="loading-workspace"/>{Array.from({ length: 15 }, (_, index) => <i key={index}/>)}</aside><main><header><i/><i/><i/></header><section><div className="loading-heading"/><div className="loading-banner"/><div className="loading-metrics">{Array.from({ length: 4 }, (_, index) => <i key={index}/>)}</div><div className="loading-panels"><i/><i/></div></section></main></div>;
+}

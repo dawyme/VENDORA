@@ -2,7 +2,7 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { supabase } from '@/lib/supabase/server';
-import type { PlatformRole } from '@/lib/platform-admin';
+import { isMissingPlatformRpc, type PlatformRole } from '@/lib/platform-admin';
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? '').trim();
 function fail(path: string, message: string): never { redirect(`${path}?message=${encodeURIComponent(message)}`); }
@@ -11,9 +11,11 @@ async function adminActionContext() {
   const { data: { user } } = await client.auth.getUser();
   if (!user || !user.email_confirmed_at) redirect('/login');
   const { data: active, error: activeError } = await client.rpc('platform_user_is_active');
-  if (activeError || active !== true) redirect('/access-suspended');
+  if (activeError) redirect(`/platform-console-unavailable?reason=${isMissingPlatformRpc(activeError) ? 'database-functions' : 'verification'}`);
+  if (active !== true) redirect('/access-suspended');
   const { data: role, error } = await client.rpc('platform_my_role');
-  if (error || (role !== 'SUPER_ADMIN' && role !== 'PLATFORM_ADMIN')) redirect('/dashboard');
+  if (error) redirect(`/platform-console-unavailable?reason=${isMissingPlatformRpc(error) ? 'database-functions' : 'verification'}`);
+  if (role !== 'SUPER_ADMIN' && role !== 'PLATFORM_ADMIN') redirect('/dashboard');
   return { client, user, role: role as PlatformRole };
 }
 

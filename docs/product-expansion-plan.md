@@ -13,7 +13,8 @@ This plan is based on the checked-out PR #4 branch, its migrations/tests, and re
 - Platform identity is independent of merchant membership. Read-only development inspection confirmed the named, verified administrator already has `SUPER_ADMIN`, `business_id IS NULL`, and no organization membership. No role or membership was changed.
 
 ### Not implemented / not represented as live
-- Products and variants management, orders, carts/checkout, customers/CRM, payment/transaction ledger, refunds, fulfillment and shipping.
+- Merchant product persistence exists (`merchant_products`) and tenant SELECT is RLS-scoped, but merchant product CRUD/publishing and a platform product directory were not implemented at baseline. The PR adds a read-only platform directory behind a proposed additive RLS policy; that migration is not deployed.
+- Orders, carts/checkout, customers/CRM, payment/transaction ledger, refunds, fulfillment and shipping.
 - Multi-vendor marketplace, moderation, commissions, balances and payouts.
 - Domain verification/provider, DNS editing, registrar/SSL automation, custom-domain routing.
 - Marketing sends, discounts, gift cards, consent/automation, B2B, localized markets and POS.
@@ -65,4 +66,4 @@ This plan is based on the checked-out PR #4 branch, its migrations/tests, and re
 
 ## Current tranche delivered in PR #4
 
-The current additive tranche reconciles the platform migration filename to the exact SQL/version already recorded in VENDORA-DEV; protects the designated `SUPER_ADMIN` against role changes and blocks additional super-admin grants through the console; adds audited domain request/block states and public TXT challenges without DNS/provider side effects; and adds platform feature definitions, tenant overrides and a tenant-scoped evaluation RPC. Product routes clearly state that feature-gate enforcement is not yet wired. No production migration, integration activation, payment action or user-membership change was made.
+The current additive tranche reconciles the platform migration filename to the exact SQL/version already recorded in VENDORA-DEV; protects the designated `SUPER_ADMIN` against role changes and blocks additional super-admin grants through the console; adds audited domain request/block states and public TXT challenges without DNS/provider side effects; and adds platform feature definitions, tenant overrides and a tenant-scoped evaluation RPC. Product routes clearly state that feature-gate enforcement is not yet wired. The follow-up command-centre patch adds graceful authorization/overview failure states, navigation for supported and explicitly unavailable platform areas, and a read-only, RLS-gated merchant product directory with search/filter/pagination/details. Its additive RLS migration is review-only and undeployed. No production migration, integration activation, payment action or user-membership change was made.

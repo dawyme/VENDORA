@@ -9,7 +9,7 @@ const migrations = [
   '20261209000002_initial_onboarding.sql', '20261211000000_restrict_rls_auto_enable_execution.sql',
   '20261212000000_lock_down_public_default_privileges.sql', '20261212194925_user_profiles.sql',
   '20261212210000_phase_two_stores_suppliers.sql', '20261213024501_platform_admin_console.sql',
-  '20261213030000_domains_and_feature_flags.sql',
+  '20261213030000_domains_and_feature_flags.sql', '20261213040000_platform_admin_product_read.sql',
 ];
 
 test('platform control plane enforces SUPER_ADMIN isolation, tenant/user controls and audit', async () => {
@@ -44,7 +44,9 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await db.query('select public.set_store_publication($1,true)',[storeId]);
     await reset(); await setUser(operator);
     const orgB = (await db.query("select public.create_merchant_organization('Merchant B') as id")).rows[0].id;
+    const storeB = (await db.query(`select public.save_store(null,$1,'B Store','merchant-b-store','A second independent shop',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','') as id`,[orgB])).rows[0].id;
     await reset();
+    await db.query("insert into public.merchant_products(organization_id,store_id,name,price_minor,currency,active) values($1,$2,'Product A',1250,'USD',true),($3,$4,'Product B',2400,'USD',false)",[orgA,storeId,orgB,storeB]);
 
     await db.query("insert into public.platform_admins(user_id,platform_role,business_id) values($1,'SUPER_ADMIN',null)",[owner]);
     await assert.rejects(db.query("insert into public.platform_admins(user_id,platform_role,business_id) values($1,'SUPER_ADMIN',$2)",[operator,orgA]),/Only the verified designated platform owner/);
@@ -55,19 +57,22 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     assert.equal((await db.query('select count(*)::int as count from public.organization_members where user_id=$1',[owner])).rows[0].count,0);
 
     await setUser(owner);
+    assert.equal((await db.query('select relrowsecurity from pg_class where oid=\'public.merchant_products\'::regclass')).rows[0].relrowsecurity,true);
     assert.equal((await db.query('select public.platform_my_role() as role')).rows[0].role,'SUPER_ADMIN');
     assert.equal((await db.query('select public.platform_user_is_active() as active')).rows[0].active,true);
+    assert.equal((await db.query('select public.platform_admin_product_directory_ready() as ready')).rows[0].ready,true);
     assert.equal((await db.query('select public.platform_organization_is_active($1) as active',[orgA])).rows[0].active,false);
     const overview = (await db.query('select public.platform_overview() as data')).rows[0].data;
     assert.equal(overview.registered_users,3);
     assert.equal(overview.organizations,2);
-    assert.equal(overview.stores,1);
+    assert.equal(overview.stores,2);
     assert.equal(overview.published_stores,1);
     assert.equal(overview.subscriptions,0);
     assert.equal(overview.billing_integration,'not_configured');
     assert.equal(overview.webhook_processing,'not_implemented');
     assert.ok(overview.growth.length > 0);
     assert.equal((await db.query('select count(*)::int as count from public.organization_members where user_id=$1',[owner])).rows[0].count,0);
+    assert.equal((await db.query('select count(*)::int as count from public.merchant_products')).rows[0].count,2);
 
     const tenantRows = (await db.query("select * from public.platform_search_organizations('Merchant',50)")).rows;
     assert.equal(tenantRows.length,2);
@@ -92,6 +97,7 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     assert.equal((await db.query('select public.platform_user_is_active() as active')).rows[0].active,false);
     assert.equal((await db.query('select public.platform_my_role() as role')).rows[0].role,null);
     assert.equal((await db.query('select * from public.organizations')).rows.length,0);
+    assert.equal((await db.query('select * from public.merchant_products')).rows.length,0);
     await assert.rejects(db.query("select public.create_merchant_organization('Not allowed')"),/verified active account/);
     await reset(); await setUser(owner);
     await db.query("select public.platform_set_user_status($1,'active','review complete')",[operator]);
@@ -101,6 +107,7 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await setUser(operator);
     assert.equal((await db.query('select public.platform_my_role() as role')).rows[0].role,'PLATFORM_ADMIN');
     assert.equal((await db.query('select count(*)::int as count from public.organization_members where user_id=$1',[operator])).rows[0].count,1);
+    assert.equal((await db.query('select count(*)::int as count from public.merchant_products')).rows[0].count,2);
     await reset(); await setUser(owner);
     assert.equal((await db.query('select public.platform_my_role() as role')).rows[0].role,'SUPER_ADMIN');
     await assert.rejects(db.query('select public.platform_set_admin_access($1,null)',[owner]),/cannot change your own platform access/);
@@ -168,6 +175,11 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     assert.ok(events.some((event)=>event.action==='platform_admin.access_changed'));
 
     await reset(); await setUser(merchant);
+    assert.equal((await db.query('select public.platform_admin_product_directory_ready() as ready')).rows[0].ready,false);
+    const ownProductRows=(await db.query('select organization_id,name from public.merchant_products order by name')).rows;
+    assert.equal(ownProductRows.length,1);
+    assert.equal(ownProductRows[0].organization_id,orgA);
+    assert.equal(ownProductRows[0].name,'Product A');
     assert.equal((await db.query('select public.platform_organization_is_active($1) as active',[orgA])).rows[0].active,true);
     assert.equal((await db.query('select public.platform_organization_is_active($1) as active',[orgB])).rows[0].active,false);
     await assert.rejects(db.query('select public.platform_overview()'),/Platform administrator access required/);
@@ -181,5 +193,6 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await assert.rejects(db.query('select * from public.organization_domains'),/permission denied/);
     await assert.rejects(db.query('select * from public.platform_feature_flags'),/permission denied/);
     await assert.rejects(db.query('select * from public.organization_feature_overrides'),/permission denied/);
+    await assert.rejects(db.query('select * from public.merchant_products'),/permission denied/);
   } finally { await db.close(); }
 });

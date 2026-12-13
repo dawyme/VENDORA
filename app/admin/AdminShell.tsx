@@ -8,20 +8,37 @@ import type { PlatformRole } from '@/lib/platform-admin';
 
 const adminNav = [
   { section: 'CONTROL ROOM', items: [
-    { label: 'Platform overview', href: '/admin', icon: '◫' },
-    { label: 'Tenant directory', href: '/admin/tenants', icon: '▦' },
-    { label: 'User access', href: '/admin/users', icon: '♙' },
-    { label: 'Admin roles', href: '/admin/access', icon: '◈' },
-    { label: 'Feature flags', href: '/admin/features', icon: '⚑' },
-    { label: 'Domain centre', href: '/admin/domains', icon: '◎' },
+    { label: 'Overview', href: '/admin', icon: '◫' },
+    { label: 'Merchants', href: '/admin/tenants', icon: '▦' },
+    { label: 'Users', href: '/admin/users', icon: '♙' },
+    { label: 'Marketplace', href: '/admin/capabilities/marketplace', icon: '◇' },
+    { label: 'Products', href: '/admin/products', icon: '▣' },
+    { label: 'Orders', href: '/admin/capabilities/orders', icon: '▤' },
+    { label: 'Customers', href: '/admin/capabilities/customers', icon: '♧' },
   ] },
-  { section: 'COMMERCE SYSTEMS', items: [
-    { label: 'Plans & billing', href: '/admin/plans', icon: '◇' },
+  { section: 'MONEY & COMMERCE', items: [
+    { label: 'Payments', href: '/admin/capabilities/payments', icon: '＄' },
+    { label: 'Transactions', href: '/admin/capabilities/transactions', icon: '⇄' },
+    { label: 'Commissions', href: '/admin/capabilities/commissions', icon: '%' },
+    { label: 'Payouts', href: '/admin/capabilities/payouts', icon: '↗' },
+    { label: 'Plans', href: '/admin/plans', icon: '◇' },
+    { label: 'Subscriptions', href: '/admin/capabilities/subscriptions', icon: '↻' },
+  ] },
+  { section: 'PLATFORM SERVICES', items: [
+    { label: 'Domains', href: '/admin/domains', icon: '◎' },
+    { label: 'Suppliers', href: '/admin/capabilities/suppliers', icon: '▧' },
     { label: 'Integrations', href: '/admin/integrations', icon: '⌘' },
+    { label: 'Analytics', href: '/admin/capabilities/analytics', icon: '⌁' },
+    { label: 'Reports', href: '/admin/capabilities/reports', icon: '▤' },
+    { label: 'Support', href: '/admin/capabilities/support', icon: '♡' },
+    { label: 'Disputes', href: '/admin/capabilities/disputes', icon: '⚖' },
   ] },
-  { section: 'SECURITY & HEALTH', items: [
-    { label: 'Audit history', href: '/admin/audit', icon: '≋' },
+  { section: 'GOVERNANCE & HEALTH', items: [
+    { label: 'Feature flags', href: '/admin/features', icon: '⚑' },
     { label: 'System health', href: '/admin/system', icon: '◉' },
+    { label: 'Audit logs', href: '/admin/audit', icon: '≋' },
+    { label: 'Platform settings', href: '/admin/capabilities/settings', icon: '⚙' },
+    { label: 'Admin roles', href: '/admin/access', icon: '◈' },
   ] },
 ];
 export function AdminShell({ children, email, role }: { children: React.ReactNode; email: string; role: PlatformRole }) {
@@ -33,7 +50,7 @@ export function AdminShell({ children, email, role }: { children: React.ReactNod
       <Link href="/admin" className="admin-brand"><span className="admin-brand-mark">V</span><span>VENDORA<span>.</span><small>PLATFORM CONTROL</small></span></Link>
       <div className="admin-context"><span className="context-orbit">◈</span><span><small>SECURE CONSOLE</small><strong>Platform operations</strong></span><i>↗</i></div>
       <nav className="admin-nav" aria-label="Admin console navigation">{adminNav.map((group) => <section key={group.section}><h2>{group.section}</h2>{group.items.map((item) => {
-        const active = item.href === '/admin' ? pathname === item.href : pathname.startsWith(item.href);
+        const active = item.href === '/admin' ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
         return <Link key={item.href} href={item.href} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => setOpen(false)}><span>{item.icon}</span>{item.label}{active && <i/>}</Link>;
       })}</section>)}</nav>
       <div className="admin-guardrail"><span>✓</span><p>Platform actions are permission-checked and recorded in the audit trail.</p></div>

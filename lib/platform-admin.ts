@@ -21,9 +21,12 @@ export async function requirePlatformAdmin() {
   const { data: { user } } = await client.auth.getUser();
   if (!user || !user.email_confirmed_at) redirect('/login');
   const { data: active, error: activeError } = await client.rpc('platform_user_is_active');
-  if (activeError && !isMissingPlatformRpc(activeError)) throw new Error('Unable to verify account access.');
-  if (!activeError && active === false) redirect('/access-suspended');
-  const role = await readPlatformRole(client);
-  if (!role) redirect('/dashboard?message=Platform+administrator+access+required.');
-  return { client, user, role };
+  if (activeError && isMissingPlatformRpc(activeError)) redirect('/platform-console-unavailable?reason=database-functions');
+  if (activeError) redirect('/platform-console-unavailable?reason=verification');
+  if (active !== true) redirect('/access-suspended');
+  const { data: role, error: roleError } = await client.rpc('platform_my_role');
+  if (roleError && isMissingPlatformRpc(roleError)) redirect('/platform-console-unavailable?reason=database-functions');
+  if (roleError) redirect('/platform-console-unavailable?reason=verification');
+  if (typeof role !== 'string' || !platformRoles.has(role as PlatformRole)) redirect('/dashboard?message=Platform+administrator+access+required.');
+  return { client, user, role: role as PlatformRole };
 }

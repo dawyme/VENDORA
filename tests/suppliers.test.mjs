@@ -69,7 +69,9 @@ test('supplier credential envelope is authenticated and paid-order guard rejects
     const envelope = encryptSupplierCredentials({ apiToken: 'secret-example-token' });
     assert.equal(envelope.includes('secret-example-token'), false);
     assert.deepEqual(decryptSupplierCredentials(envelope), { apiToken: 'secret-example-token' });
-    assert.throws(() => decryptSupplierCredentials(`${envelope.slice(0, -1)}x`), /could not be decrypted/);
+    const [version, iv, tag, ciphertext] = envelope.split('.');
+    const changedTag = `${tag[0] === 'A' ? 'B' : 'A'}${tag.slice(1)}`;
+    assert.throws(() => decryptSupplierCredentials([version, iv, changedTag, ciphertext].join('.')), /could not be decrypted/);
   } finally {
     if (old === undefined) delete process.env.SUPPLIER_CREDENTIALS_ENCRYPTION_KEY;
     else process.env.SUPPLIER_CREDENTIALS_ENCRYPTION_KEY = old;

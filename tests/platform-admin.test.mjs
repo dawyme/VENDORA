@@ -10,6 +10,7 @@ const migrations = [
   '20261212000000_lock_down_public_default_privileges.sql', '20261212194925_user_profiles.sql',
   '20261212210000_phase_two_stores_suppliers.sql', '20261213024501_platform_admin_console.sql',
   '20261213030000_domains_and_feature_flags.sql', '20261213040000_platform_admin_product_read.sql',
+  '20261213050000_fix_platform_admin_rpc_query_errors.sql',
 ];
 
 test('platform control plane enforces SUPER_ADMIN isolation, tenant/user controls and audit', async () => {
@@ -19,7 +20,7 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
       create role anon nologin; create role authenticated nologin;
       create schema auth;
       create table auth.users (
-        id uuid primary key, email text unique not null, email_confirmed_at timestamptz,
+        id uuid primary key, email character varying(255) unique not null, email_confirmed_at timestamptz,
         created_at timestamptz not null default now(), raw_user_meta_data jsonb not null default '{}'::jsonb
       );
       create function auth.uid() returns uuid language sql stable as $$
@@ -71,6 +72,10 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     assert.equal(overview.billing_integration,'not_configured');
     assert.equal(overview.webhook_processing,'not_implemented');
     assert.ok(overview.growth.length > 0);
+    const integrations=(await db.query('select public.platform_integrations_overview() as data')).rows[0].data;
+    assert.equal(integrations.connections,0);
+    assert.deepEqual(integrations.by_provider,[]);
+    assert.deepEqual(integrations.recent_syncs,[]);
     assert.equal((await db.query('select count(*)::int as count from public.organization_members where user_id=$1',[owner])).rows[0].count,0);
     assert.equal((await db.query('select count(*)::int as count from public.merchant_products')).rows[0].count,2);
 
@@ -184,6 +189,8 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     assert.equal((await db.query('select public.platform_organization_is_active($1) as active',[orgB])).rows[0].active,false);
     await assert.rejects(db.query('select public.platform_overview()'),/Platform administrator access required/);
     await assert.rejects(db.query('select * from public.platform_list_subscriptions()'),/Platform administrator access required/);
+    await assert.rejects(db.query('select public.platform_integrations_overview()'),/Platform administrator access required/);
+    await assert.rejects(db.query('select * from public.platform_search_users(null,10)'),/Platform administrator access required/);
     await assert.rejects(db.query("select public.platform_set_organization_status($1,'suspended','bad actor')",[orgB]),/Super administrator access required/);
     await assert.rejects(db.exec("insert into public.platform_admins(user_id,platform_role) values('20000000-0000-4000-8000-000000000001','SUPER_ADMIN')"),/permission denied/);
     await reset(); await db.exec("set role anon; select set_config('request.jwt.claim.sub','',false)");

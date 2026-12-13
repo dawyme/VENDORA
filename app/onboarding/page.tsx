@@ -3,11 +3,18 @@ import Link from 'next/link';
 import { onboard, signOut } from '@/app/actions';
 import { supabase } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
+import { isMissingPlatformRpc } from '@/lib/platform-admin';
 
 export default async function Onboarding({ searchParams }: { searchParams: Promise<{ message?: string }> }) {
   const client = await supabase({ readOnly: true });
   const { data: { user } } = await client.auth.getUser();
   if (!user || !user.email_confirmed_at) redirect('/login');
+  const { data: platformRole, error: roleError } = await client.rpc('platform_my_role');
+  if (roleError && !isMissingPlatformRpc(roleError)) throw new Error('Unable to verify platform access.');
+  if (platformRole === 'SUPER_ADMIN' || platformRole === 'PLATFORM_ADMIN') redirect('/admin');
+  const { data: active, error: activeError } = await client.rpc('platform_user_is_active');
+  if (activeError && !isMissingPlatformRpc(activeError)) throw new Error('Unable to verify account access.');
+  if (!activeError && active === false) redirect('/access-suspended');
   const { message } = await searchParams;
   const { data, error } = await client.from('initial_merchant_onboardings').select('organization_id').eq('user_id', user.id).limit(1);
   if (error) throw new Error('Unable to load your business.');

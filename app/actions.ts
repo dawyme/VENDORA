@@ -5,6 +5,7 @@ import { siteOrigin } from '@/lib/site-url.mjs';
 import { createInitialBusiness } from '@/lib/onboarding.mjs';
 import { revalidatePath } from 'next/cache';
 import { requireMerchant } from '@/lib/merchant';
+import { isMissingPlatformRpc } from '@/lib/platform-admin';
 
 function value(data: FormData, key: string) { return String(data.get(key) || '').trim(); }
 function fail(path: string, message: string): never { redirect(`${path}?message=${encodeURIComponent(message)}`); }
@@ -20,6 +21,15 @@ export async function signIn(data: FormData) {
   const client = await supabase();
   const { error } = await client.auth.signInWithPassword({ email: value(data, 'email'), password: String(data.get('password') || '') });
   if (error) fail('/login', 'Unable to sign in. Check your credentials and confirm your email.');
+  const { data: isActive, error: accessError } = await client.rpc('platform_user_is_active');
+  if (accessError && !isMissingPlatformRpc(accessError)) fail('/login', 'Unable to verify account access. Please try again.');
+  if (!accessError && isActive === false) {
+    await client.auth.signOut();
+    fail('/login', 'This account is suspended. Contact VENDORA platform support.');
+  }
+  const { data: platformRole, error: roleError } = await client.rpc('platform_my_role');
+  if (roleError && !isMissingPlatformRpc(roleError)) fail('/login', 'Unable to verify workspace access. Please try again.');
+  if (platformRole === 'SUPER_ADMIN' || platformRole === 'PLATFORM_ADMIN') redirect('/admin');
   redirect('/dashboard');
 }
 export async function signOut() { const client = await supabase(); const { error } = await client.auth.signOut(); if (error) fail('/dashboard', 'Unable to sign out. Please try again.'); redirect('/'); }
@@ -47,6 +57,12 @@ export async function onboard(data: FormData) {
   const client = await supabase();
   const { data: { user } } = await client.auth.getUser();
   if (!user) redirect('/login');
+  const { data: platformRole, error: roleError } = await client.rpc('platform_my_role');
+  if (roleError && !isMissingPlatformRpc(roleError)) fail('/onboarding', 'Unable to verify workspace access. Please try again.');
+  if (platformRole === 'SUPER_ADMIN' || platformRole === 'PLATFORM_ADMIN') redirect('/admin');
+  const { data: active, error: activeError } = await client.rpc('platform_user_is_active');
+  if (activeError && !isMissingPlatformRpc(activeError)) fail('/onboarding', 'Unable to verify account access. Please try again.');
+  if (!activeError && active === false) redirect('/access-suspended');
   const { error } = await createInitialBusiness(client, name);
   if (!error) redirect('/dashboard');
   if (error.code === 'P1002') fail('/onboarding', 'Initial onboarding was already completed with different business details.');

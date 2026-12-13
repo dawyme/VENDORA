@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import './admin-premium.css';
 import { requirePlatformAdmin } from '@/lib/platform-admin';
 import { AdminShell } from './AdminShell';
 export const dynamic = 'force-dynamic';

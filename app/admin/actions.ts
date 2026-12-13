@@ -51,6 +51,40 @@ export async function setPlatformAdminAccess(form: FormData) {
   revalidatePath('/admin/access'); revalidatePath('/admin/users'); revalidatePath('/admin');
 }
 
+export async function setDomainBlocked(form: FormData) {
+  const { client, role } = await adminActionContext();
+  const path = '/admin/domains';
+  if (role !== 'SUPER_ADMIN') fail(path, 'Only a SUPER_ADMIN can restrict domain requests.');
+  const domainId = text(form, 'domain_id'); const blocked = text(form, 'blocked') === 'true'; const reason = text(form, 'reason');
+  if (!domainId || reason.length < 5 || reason.length > 500) fail(path, 'Provide a valid domain and audit reason.');
+  const { error } = await client.rpc('platform_set_domain_block', { p_domain_id: domainId, p_blocked: blocked, p_reason: reason });
+  if (error) fail(path, 'Domain request status was not changed.');
+  revalidatePath(path); revalidatePath('/dashboard/domains'); revalidatePath('/admin/audit');
+}
+
+export async function savePlatformFeatureFlag(form: FormData) {
+  const { client, role } = await adminActionContext();
+  const path = '/admin/features';
+  if (role !== 'SUPER_ADMIN') fail(path, 'Only a SUPER_ADMIN can maintain platform feature definitions.');
+  const key = text(form, 'feature_key').toLowerCase(); const name = text(form, 'name');
+  const description = text(form, 'description'); const enabled = text(form, 'enabled') === 'true'; const reason = text(form, 'reason');
+  if (!/^[a-z][a-z0-9_.-]{1,79}$/.test(key) || name.length < 2 || name.length > 100 || description.length > 500 || reason.length < 5 || reason.length > 500) fail(path, 'Check the feature key, name, description and audit reason.');
+  const { error } = await client.rpc('platform_save_feature_flag', { p_key: key, p_name: name, p_description: description, p_enabled: enabled, p_reason: reason });
+  if (error) fail(path, 'Feature flag was not saved. Check the key and values.');
+  revalidatePath(path); revalidatePath('/admin/tenants'); revalidatePath('/admin/audit');
+}
+
+export async function setOrganizationFeatureOverride(form: FormData) {
+  const { client, role } = await adminActionContext();
+  const organizationId = text(form, 'organization_id'); const featureKey = text(form, 'feature_key'); const value = text(form, 'override'); const reason = text(form, 'reason');
+  const path = `/admin/tenants/${organizationId}`;
+  if (role !== 'SUPER_ADMIN') fail(path, 'Only a SUPER_ADMIN can set organization feature overrides.');
+  if (!organizationId || !featureKey || !['inherit','true','false'].includes(value) || reason.length < 5 || reason.length > 500) fail(path, 'Provide a valid feature override and audit reason.');
+  const { error } = await client.rpc('platform_set_organization_feature', { p_organization_id: organizationId, p_key: featureKey, p_enabled: value === 'inherit' ? null : value === 'true', p_reason: reason });
+  if (error) fail(path, 'Organization feature override was not saved.');
+  revalidatePath(path); revalidatePath('/admin/features'); revalidatePath('/admin/audit');
+}
+
 export async function savePlatformPlan(form: FormData) {
   const { client, role } = await adminActionContext();
   const path = '/admin/plans';

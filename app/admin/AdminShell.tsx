@@ -12,6 +12,8 @@ const adminNav = [
     { label: 'Tenant directory', href: '/admin/tenants', icon: '▦' },
     { label: 'User access', href: '/admin/users', icon: '♙' },
     { label: 'Admin roles', href: '/admin/access', icon: '◈' },
+    { label: 'Feature flags', href: '/admin/features', icon: '⚑' },
+    { label: 'Domain centre', href: '/admin/domains', icon: '◎' },
   ] },
   { section: 'COMMERCE SYSTEMS', items: [
     { label: 'Plans & billing', href: '/admin/plans', icon: '◇' },

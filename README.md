@@ -12,17 +12,19 @@ Vendora is an early-stage commerce platform for independent storefronts, a futur
 - Store drafts with unique slugs, brand colors, theme presets, selected homepage sections, basic SEO fields, secure logo URLs, private previews and owner/admin publication controls.
 - Public published storefront route at `/s/[slug]` with a curated database projection, responsive themes and SEO/social metadata. Draft stores are not returned publicly.
 - Provider-independent supplier adapter types, a registry/factory, capability checks, normalized product/inventory validators, credential-envelope encryption helpers, and paid-order fulfilment guards.
-- Additive Phase 2 database migration for stores and tenant-isolated supplier/catalog/synchronization foundations.
+- A separate protected Platform Admin Console for tenant/user administration, plans/subscription records, audits, real adoption summaries and honest integration/health states.
+- An auditable feature-flag registry with tenant overrides, and a merchant/platform domain request registry that issues TXT challenges without changing DNS or claiming verification.
+- Additive Phase 2 store/supplier foundations plus later platform-control/domain/feature-flag migrations; review the migration ledger before applying anywhere.
 
 ## Honest product boundaries
 
 No supplier adapters are registered; no supplier is connected, verified, or activated. Printify, Printful and other providers remain future integration targets. Supplier credential encryption is a server-side building block; there is not yet a durable credential vault or connection workflow. Sync tables and normalized schemas are foundations, not an active scheduler or supplier API integration. Automatic sync defaults off. No real supplier orders can be submitted.
 
-The product/order/customer/marketing/settings navigation is shown as planned work. Merchant product creation, orders, payments, customer management, sales analytics, logo file uploads, editable section content and drag-and-drop page editing are not implemented. Store themes are fixed, professional starting layouts—not a full theme marketplace. Do not interpret placeholders or blank metrics as live business data.
+The product/order/customer/marketing/settings navigation is shown as planned work. Merchant product creation, orders, payments, customer management, sales analytics, logo file uploads, editable section content and drag-and-drop page editing are not implemented. Store themes are fixed, professional starting layouts—not a full theme marketplace. Domain requests and ownership tokens are stored, but DNS verification, registrar connections, DNS editing, SSL/TLS and custom-host routing are unavailable. Feature definitions and tenant overrides are audited, but merchant feature gates are not yet wired to those records. Do not interpret placeholders or blank metrics as live business data.
 
 ## Architecture and technology
 
-Next.js App Router, React, TypeScript and Tailwind CSS serve the interface and server actions. Supabase supplies PostgreSQL and Auth; `@supabase/ssr` handles cookie-based sessions. RLS scopes tenant records to organization membership. Public storefront reads use a security-definer function returning only explicitly curated public fields; private store, organization and account identifiers are never part of that projection. See [database architecture](docs/database.md), [security review](docs/security-review.md) and [development](docs/development.md).
+Next.js App Router, React, TypeScript and Tailwind CSS serve the interface and server actions. Supabase supplies PostgreSQL and Auth; `@supabase/ssr` handles cookie-based sessions. RLS scopes tenant records to organization membership. Public storefront reads use a security-definer function returning only explicitly curated public fields; private store, organization and account identifiers are never part of that projection. See [database architecture](docs/database.md), [security review](docs/security-review.md), [development](docs/development.md) and the evidence-based [product expansion plan](docs/product-expansion-plan.md).
 
 ## Getting started
 
@@ -30,7 +32,7 @@ Requires Node.js 20.9+ (Node 22 recommended), npm, and an isolated Supabase proj
 
 1. `npm ci`
 2. Copy `.env.example` to `.env.local` and fill in the Supabase project URL, publishable/anon key and canonical site origin. Never commit real environment files or secrets. Never put a service-role key in the public key field.
-3. Review migrations in `supabase/migrations/` in filename order. This repository's existing preflight/runbook restrictions remain in effect; use a disposable local or isolated development project only after following the approval steps. Phase 2's additive migration has **not** been deployed by this implementation. Never deploy migrations to production from this work.
+3. Review migrations in `supabase/migrations/` in filename order and reconcile them with the target project's migration history first. Read-only inspection confirmed the VENDORA-DEV project already has Phase 2 and platform-admin migrations recorded; the source for the platform migration now matches its recorded SQL/version. VENDORA-RECOVERY has no migration records. No connected project was identified as production, so production migration state is unknown. Use only a disposable or explicitly authorized isolated development project; never infer production state or deploy migrations from this PR.
 4. In isolated Supabase Auth, enable email/password and **Confirm email**. Set the Site URL and add the exact local callback URLs used by the application to the redirect allowlist. Configure and validate email delivery.
 5. `npm run dev`, then open http://localhost:3000. Register, confirm the email in the same browser, sign in and complete onboarding.
 

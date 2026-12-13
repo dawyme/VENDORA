@@ -6,8 +6,10 @@ import { dataDir } from '@electric-sql/pglite-prepopulatedfs';
 
 const migrations = [
   '20261209000000_foundation.sql', '20261209000001_restrict_client_privileges.sql',
-  '20261209000002_initial_onboarding.sql', '20261212194925_user_profiles.sql',
-  '20261212210000_phase_two_stores_suppliers.sql', '20261212220000_platform_admin_console.sql',
+  '20261209000002_initial_onboarding.sql', '20261211000000_restrict_rls_auto_enable_execution.sql',
+  '20261212000000_lock_down_public_default_privileges.sql', '20261212194925_user_profiles.sql',
+  '20261212210000_phase_two_stores_suppliers.sql', '20261213024501_platform_admin_console.sql',
+  '20261213030000_domains_and_feature_flags.sql',
 ];
 
 test('platform control plane enforces SUPER_ADMIN isolation, tenant/user controls and audit', async () => {
@@ -27,7 +29,7 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
       insert into auth.users(id,email,email_confirmed_at,created_at,raw_user_meta_data) values
         ('20000000-0000-4000-8000-000000000001','merchant@example.test',now(),now()-interval '2 months','{}'),
         ('20000000-0000-4000-8000-000000000002','operator@example.test',now(),now()-interval '1 month','{}'),
-        ('20000000-0000-4000-8000-000000000003','christopher@example.test',now(),now(),'{}');
+        ('20000000-0000-4000-8000-000000000003','vendora890@gmail.com',now(),now(),'{}');
     `);
     for (const migration of migrations) await db.exec(readFileSync(`supabase/migrations/${migration}`, 'utf8'));
     const merchant = '20000000-0000-4000-8000-000000000001';
@@ -45,8 +47,11 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await reset();
 
     await db.query("insert into public.platform_admins(user_id,platform_role,business_id) values($1,'SUPER_ADMIN',null)",[owner]);
-    await assert.rejects(db.query("insert into public.platform_admins(user_id,platform_role,business_id) values($1,'SUPER_ADMIN',$2)",[operator,orgA]),/platform_roles_have_no_business/);
+    await assert.rejects(db.query("insert into public.platform_admins(user_id,platform_role,business_id) values($1,'SUPER_ADMIN',$2)",[operator,orgA]),/Only the verified designated platform owner/);
     await assert.rejects(db.query("insert into public.platform_admins(user_id,platform_role,business_id) values($1,'PLATFORM_ADMIN',$2)",[operator,orgA]),/platform_roles_have_no_business/);
+    await assert.rejects(db.query("insert into public.platform_admins(user_id,platform_role,business_id) values($1,'SUPER_ADMIN',null)",[operator]),/Only the verified designated platform owner/);
+    await assert.rejects(db.query("update public.platform_admins set active=false where user_id=$1",[owner]),/protected/);
+    await assert.rejects(db.query("delete from public.platform_admins where user_id=$1",[owner]),/cannot be removed/);
     assert.equal((await db.query('select count(*)::int as count from public.organization_members where user_id=$1',[owner])).rows[0].count,0);
 
     await setUser(owner);
@@ -66,7 +71,7 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
 
     const tenantRows = (await db.query("select * from public.platform_search_organizations('Merchant',50)")).rows;
     assert.equal(tenantRows.length,2);
-    const users = (await db.query("select * from public.platform_search_users('christopher',20)")).rows;
+    const users = (await db.query("select * from public.platform_search_users('vendora890',20)")).rows;
     assert.equal(users.length,1);
     assert.equal(users[0].user_id,owner);
     assert.equal(users[0].platform_role,'SUPER_ADMIN');
@@ -99,6 +104,7 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await reset(); await setUser(owner);
     assert.equal((await db.query('select public.platform_my_role() as role')).rows[0].role,'SUPER_ADMIN');
     await assert.rejects(db.query('select public.platform_set_admin_access($1,null)',[owner]),/cannot change your own platform access/);
+    await assert.rejects(db.query("select public.platform_set_admin_access($1,'SUPER_ADMIN')",[operator]),/Only PLATFORM_ADMIN can be granted/);
     await db.query('select public.platform_set_admin_access($1,null)',[operator]);
     assert.equal((await db.query('select public.platform_my_role() as role')).rows[0].role,'SUPER_ADMIN');
 
@@ -106,6 +112,55 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     assert.equal((await db.query('select count(*)::int as count from public.platform_list_plans()')).rows[0].count,1);
     assert.equal((await db.query('select count(*)::int as count from public.platform_list_subscriptions()')).rows[0].count,0);
     await assert.rejects(db.query("select public.platform_save_plan($1,'bad','Bad','', 'USD',-1,0,'{}'::jsonb,true)",[plan]),/Invalid plan details/);
+
+    await db.query("select public.platform_save_feature_flag('catalog.write','Catalog editing','Merchant product editing capability',true,'approved launch gate')");
+    await reset(); await setUser(merchant);
+    assert.equal((await db.query("select public.platform_feature_enabled('catalog.write',$1) as enabled",[orgA])).rows[0].enabled,true);
+    assert.equal((await db.query("select public.platform_feature_enabled('catalog.write',$1) as enabled",[orgB])).rows[0].enabled,false);
+    await assert.rejects(db.query("select public.platform_set_organization_feature($1,'catalog.write',false,'bad actor')",[orgA]),/Super administrator access required/);
+    await reset(); await setUser(owner);
+    await db.query("select public.platform_set_organization_feature($1,'catalog.write',false,'tenant exception approved')",[orgA]);
+    await reset(); await setUser(merchant);
+    assert.equal((await db.query("select public.platform_feature_enabled('catalog.write',$1) as enabled",[orgA])).rows[0].enabled,false);
+    await reset(); await setUser(owner);
+    await db.query("select public.platform_set_organization_feature($1,'catalog.write',true,'temporary pilot approved')",[orgA]);
+    await db.query("select public.platform_save_feature_flag('catalog.write','Catalog editing','Merchant product editing capability',false,'global freeze approved')");
+    await reset(); await setUser(merchant);
+    assert.equal((await db.query("select public.platform_feature_enabled('catalog.write',$1) as enabled",[orgA])).rows[0].enabled,false);
+    await reset(); await setUser(owner);
+    await db.query("select public.platform_save_feature_flag('catalog.write','Catalog editing','Merchant product editing capability',true,'global gate restored')");
+
+    await reset(); await setUser(merchant);
+    const domainId=(await db.query("select public.merchant_request_domain('shop.example.com') as id")).rows[0].id;
+    const ownDomains=(await db.query('select * from public.merchant_list_domains()')).rows;
+    assert.equal(ownDomains.length,1);
+    assert.equal(ownDomains[0].verification_status,'pending_verification');
+    assert.match(ownDomains[0].verification_token,/^[a-f0-9]{64}$/);
+    await assert.rejects(db.query("select public.merchant_request_domain('not-a-domain')"),/valid fully qualified domain/);
+    await assert.rejects(db.query("select public.merchant_request_domain('192.0.2.1')"),/valid fully qualified domain/);
+    await assert.rejects(db.query('select * from public.platform_search_domains(null,50)'),/Platform administrator access required/);
+    await reset(); await setUser(operator);
+    assert.equal((await db.query('select * from public.merchant_list_domains()')).rows.length,0);
+    await assert.rejects(db.query("select public.merchant_request_domain('shop.example.com')"),/duplicate key value/);
+    await assert.rejects(db.query("select public.merchant_remove_domain($1,'cross tenant request')",[domainId]),/not found/);
+    await reset(); await setUser(owner);
+    const domainRows=(await db.query("select * from public.platform_search_domains('shop.example.com',50)")).rows;
+    assert.equal(domainRows.length,1);
+    assert.equal(domainRows[0].organization_id,orgA);
+    await db.query("select public.platform_set_domain_block($1,true,'abuse report reviewed')",[domainId]);
+    await reset(); await setUser(merchant);
+    await assert.rejects(db.query("select public.platform_set_domain_block($1,false,'bad actor')",[domainId]),/Super administrator access required/);
+    await reset(); await setUser(owner);
+    await db.query("select public.platform_set_domain_block($1,false,'false positive resolved')",[domainId]);
+    const domainOverview=(await db.query('select public.platform_domain_overview() as data')).rows[0].data;
+    assert.equal(domainOverview.requests,1);
+    assert.equal(domainOverview.dns_verification,'not_implemented');
+    await reset(); await setUser(merchant);
+    assert.equal((await db.query('select * from public.merchant_list_domains()')).rows[0].verification_status,'pending_verification');
+    await db.query("select public.merchant_remove_domain($1,'owner requested removal')",[domainId]);
+    assert.equal((await db.query('select * from public.merchant_list_domains()')).rows.length,0);
+    await assert.rejects(db.query('select * from public.organization_domains'),/permission denied/);
+    await reset(); await setUser(owner);
     const events=(await db.query('select * from public.platform_audit_history(50)')).rows.map((row)=>row.platform_audit_history);
     assert.ok(events.length>=6);
     assert.ok(events.some((event)=>event.action==='organization.suspended'));
@@ -123,5 +178,8 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await assert.rejects(db.query('select public.platform_overview()'),/permission denied/);
     await assert.rejects(db.query('select * from public.platform_admins'),/permission denied/);
     await assert.rejects(db.query('select * from public.platform_audit_logs'),/permission denied/);
+    await assert.rejects(db.query('select * from public.organization_domains'),/permission denied/);
+    await assert.rejects(db.query('select * from public.platform_feature_flags'),/permission denied/);
+    await assert.rejects(db.query('select * from public.organization_feature_overrides'),/permission denied/);
   } finally { await db.close(); }
 });

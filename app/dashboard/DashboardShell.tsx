@@ -15,7 +15,7 @@ const groups: Array<{ title: string; items: Item[] }> = [
   ] },
   { title: 'STORE', items: [
     { label: 'Store builder', href: '/dashboard/stores', icon: 'store', available: true },
-    { label: 'Themes', icon: 'themes', note: 'In builder' }, { label: 'Pages', icon: 'pages', note: 'Coming soon' }, { label: 'Navigation', icon: 'links', note: 'Coming soon' }, { label: 'Domains', icon: 'integrations', note: 'Coming soon' },
+    { label: 'Themes', icon: 'themes', note: 'In builder' }, { label: 'Pages', icon: 'pages', note: 'Coming soon' }, { label: 'Navigation', icon: 'links', note: 'Coming soon' }, { label: 'Domains', href: '/dashboard/domains', icon: 'integrations', available: true },
   ] },
   { title: 'GROWTH', items: [
     { label: 'Marketing', icon: 'marketing', note: 'Coming soon' }, { label: 'Promotions', icon: 'promotions', note: 'Coming soon' }, { label: 'Analytics', icon: 'analytics', note: 'Coming soon' },

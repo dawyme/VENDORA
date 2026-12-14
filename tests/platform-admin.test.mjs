@@ -9,9 +9,9 @@ const migrations = [
   '20261209000002_initial_onboarding.sql', '20261211000000_restrict_rls_auto_enable_execution.sql',
   '20261212000000_lock_down_public_default_privileges.sql', '20261212194925_user_profiles.sql',
   '20261212210000_phase_two_stores_suppliers.sql', '20261213024501_platform_admin_console.sql',
-  '20261213030000_domains_and_feature_flags.sql', '20261213040000_platform_admin_product_read.sql',
-  '20261213050000_fix_platform_admin_rpc_query_errors.sql', '20261213060000_free_starter_plan.sql',
-  '20261213070000_fail_closed_store_creation.sql',
+  '20261213162432_domains_and_feature_flags.sql', '20261213162433_platform_admin_product_read.sql',
+  '20261213164836_fix_platform_admin_rpc_query_errors.sql', '20261213060000_free_starter_plan.sql',
+  '20261214132823_fail_closed_store_creation.sql',
 ];
 
 test('platform control plane enforces SUPER_ADMIN isolation, tenant/user controls and audit', async () => {

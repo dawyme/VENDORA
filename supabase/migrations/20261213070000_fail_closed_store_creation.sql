@@ -1,7 +1,8 @@
 -- Fail closed for direct save_store RPC calls when plan entitlement enforcement
 -- is missing. This does not delete or restrict existing stores and intentionally
--- skips the entitlement check for updates. Migration 600's database trigger remains
--- the authoritative per-plan usage counter when it is installed.
+-- skips the entitlement check for updates. The organization lock and usage check
+-- protect this RPC even without migration 600; its trigger remains defense-in-depth
+-- for other privileged insert paths when installed.
 create or replace function public.save_store(
   p_store_id uuid,
   p_organization_id uuid,
@@ -22,28 +23,44 @@ declare
   saved_id uuid;
   plan_summary jsonb;
   store_limit integer;
+  store_usage bigint;
 begin
-  if caller is null or not exists (
-    select 1 from public.organization_members m
-    where m.organization_id = p_organization_id and m.user_id = caller and m.role in ('owner', 'admin')
-  ) then raise exception 'Store management permission required'; end if;
+  if caller is null or not public.platform_user_is_active()
+    or not public.platform_organization_is_active(p_organization_id)
+    or not exists (
+      select 1 from public.organization_members m
+      where m.organization_id = p_organization_id and m.user_id = caller and m.role in ('owner', 'admin')
+    ) then raise exception 'Store management permission required'; end if;
 
   -- Do not gate edits: merchants must retain access to their existing records.
   -- Dynamic SQL lets this guard be installed on legacy Production schemas where
   -- migration 600 (and merchant_plan_summary) is intentionally absent.
   if p_store_id is null then
+    -- Serialize all insert attempts for this tenant even if migration 600's
+    -- trigger is absent; the same lock is also used by that trigger.
+    perform 1 from public.organizations o where o.id = p_organization_id for update;
+    if not found then raise exception 'Organization not found'; end if;
     begin
       execute 'select public.merchant_plan_summary()' into plan_summary;
     exception when undefined_function then
       raise exception using errcode = 'P0001', message = 'Plan entitlement enforcement unavailable';
     end;
     if plan_summary is null
-      or plan_summary->>'organization_id' is distinct from p_organization_id::text then
+      or plan_summary->>'organization_id' is distinct from p_organization_id::text
+      or coalesce(jsonb_typeof(plan_summary->'plan'), 'null') <> 'object'
+      or nullif(plan_summary #>> '{plan,id}', '') is null
+      or nullif(plan_summary #>> '{plan,code}', '') is null
+      or coalesce(jsonb_typeof(plan_summary->'limits'), 'null') <> 'object'
+      or coalesce(jsonb_typeof(plan_summary #> '{limits,stores}'), 'null') <> 'number' then
       raise exception using errcode = 'P0001', message = 'Plan entitlement enforcement unavailable';
     end if;
     store_limit := nullif(plan_summary #>> '{limits,stores}', '')::integer;
     if store_limit is null or store_limit < 1 then
       raise exception using errcode = 'P0001', message = 'Plan store limit is not configured';
+    end if;
+    select count(*) into store_usage from public.stores s where s.organization_id = p_organization_id;
+    if store_usage >= store_limit then
+      raise exception using errcode = 'P0001', message = 'Plan store limit reached';
     end if;
   end if;
 

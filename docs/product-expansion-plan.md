@@ -1,0 +1,70 @@
+# VENDORA product expansion plan
+
+This plan is based on the checked-out PR #4 branch, its migrations/tests, and read-only inspection of connected Supabase projects on 2026-12-13. It is an implementation sequence, not a claim that roadmap modules are already operational.
+
+## Inspected baseline
+
+### Working in the repository
+- Supabase email/password Auth, verified-email onboarding, private profiles, organization memberships, tenant RLS, cookie-based server sessions, constrained callback redirects.
+- Merchant overview with organization-scoped store/catalog/supplier summaries and honest empty sales/order states.
+- Store drafts, three themes, brand/SEO fields, selected homepage sections, preview/publish and curated public storefront projection.
+- Provider-neutral supplier types/registry/capability checks, normalization, credential-envelope helper and paid-order guard. No live provider or worker is connected.
+- Separate Platform Admin routes for real overview/adoption metrics, tenant/user lookups and controls, plan definitions, stored subscription records, integration/sync observations, audit and database-only health. Most billing, jobs, webhook and provider status is explicitly unavailable.
+- Platform identity is independent of merchant membership. Read-only development inspection confirmed the named, verified administrator already has `SUPER_ADMIN`, `business_id IS NULL`, and no organization membership. No role or membership was changed.
+- PR #4 adds a permanent $0 Starter plan with first-organization assignment, one-store server enforcement, merchant plan/usage view, public plan roadmap and SUPER_ADMIN plan assignment/promotion controls. Product/inventory CRUD, orders, customers, checkout, analytics, staff invitations and storage metering remain unavailable; those limits are configurable metadata but are not represented as live capabilities.
+
+### Not implemented / not represented as live
+- Merchant product persistence exists (`merchant_products`) and tenant SELECT is RLS-scoped, but merchant product CRUD/publishing remain unimplemented. The PR adds a read-only platform directory behind an additive RLS policy, confirmed applied in VENDORA-DEV; the Production policy/readiness RPC are absent.
+- Orders, carts/checkout, customers/CRM, payment/transaction ledger, refunds, fulfillment and shipping.
+- Multi-vendor marketplace, moderation, commissions, balances and payouts.
+- Domain verification/provider, DNS editing, registrar/SSL automation, custom-domain routing.
+- Marketing sends, discounts, gift cards, consent/automation, B2B, localized markets and POS.
+- AI assistant, customer data analysis, action approvals and AI audit workflow.
+- App marketplace, public API, webhooks, job scheduler, operational alerting, security monitoring.
+- Merchant-facing product entitlements enforcement; current admin plan JSON is descriptive only.
+
+### Database status observed (read-only)
+- Connected project `VENDORA-DEV's Project`: the platform-admin base migration is recorded at `20261213024501`. The three later migrations are now reflected under connector-generated ledger versions `20261213162432`, `20261213162433` and `20261213164836`, with names matching migrations 300/400 and the RPC-fix migration. These versions differ from repository filename prefixes and require reconciliation before future CLI use. The stored platform-admin migration SQL was previously checked against the source. A current read-only probe found exactly one active designated SUPER_ADMIN, the protection index/trigger, RLS enabled on affected tables and the read-only platform product policy.
+- Connected project `VENDORA-RECOVERY`: no migration records. Its name does not establish that it is production.
+- VENDORA-PROD (`jysnbjspxsjherpnqsoz`) was inspected read-only on 2026-12-13. Its migration ledger ends at `20261212220000_platform_admin_console` (connector version `20261213031740`); migrations 300/400/500 are absent. Production state is therefore known for the inspected objects, not inferred from DEV. No Production project data or schema was changed.
+- The repository migration filename was aligned to the already-applied development version to avoid replaying that migration. Do not run a production migration based on these observations.
+
+## Delivery sequence
+
+### Track 1 — secure commerce data foundation
+1. Preserve identity, RLS and role boundaries; reconcile migration source/version history and add regression tests before adding tables.
+2. Build merchant-owned products/variants/inventory with schema constraints, explicit owner/admin mutation APIs, activity history and real catalog metrics.
+3. Add customer/order data and an append-only, idempotent financial ledger before checkout or any money movement.
+4. Implement checkout/payment provider contracts only after region/provider support, webhook verification, refunds and reconciliation are tested.
+5. Add fulfillment, shipping, returns and supplier order operations only after server-side verified payment eligibility and idempotency are backed by the ledger.
+
+### Track 2 — storefront and domains
+1. Keep the existing store editor honest; evolve editable sections, content/page models, navigation and versioned previews.
+2. Add domain requests and verification state without configuring DNS/registrars. Add provider-backed ownership checks and routing only after a supported provider and secrets lifecycle are explicitly selected.
+3. Add checkout, product discovery, cart and customer-facing features only as their data/consent/payment contracts become operational.
+
+### Track 3 — marketplace and finance
+1. Design marketplace parent orders and vendor suborders, consistent inventory reservation, idempotency and allocation transactions.
+2. Build ledger-backed commissions, refunds, vendor balances and payout eligibility with reconciliation tests.
+3. Add seller/product review and disputes with auditable moderation; payouts remain disabled until a verified provider integration exists.
+
+### Track 4 — platform operations
+1. Complete platform role/feature-flag/domain administration while keeping features labeled unenforced until merchant routes consume the flags.
+2. Add platform analytics from ledger/order sources, then implemented job/webhook health only after those services exist.
+3. Add support/dispute/marketplace/payment administration as those underlying records and workflows are built.
+
+### Track 5 — growth, B2B, international and extensibility
+1. Add consent-aware campaigns, discounts, segmentation and attribution after customer/order events exist.
+2. Add B2B company/buyer roles, price lists, quote/draft/purchase orders and invoice/terms records.
+3. Add currencies, locales, taxes, shipping and market-specific catalog behavior through verified regional integrations, prioritizing TTD/Caribbean formats.
+4. Add POS and public app/API/webhook platform with scoped auth, versioning, audit, delivery retries and operator health.
+
+### Track 6 — AI after trustworthy source data
+1. Start with read-only summaries strictly scoped to the authenticated merchant organization and backed by actual source queries.
+2. Add generated content separately from business metrics; clearly identify generated text.
+3. Add proposed actions as drafts with explicit human approval and audit before any execution.
+4. Do not expose refund, pricing, publish, campaign, supplier or payout tools until the related secure workflows exist.
+
+## Current tranche delivered in PR #4
+
+The current additive tranche reconciles the platform migration filename to the exact SQL/version already recorded in VENDORA-DEV; protects the designated `SUPER_ADMIN` against role changes and blocks additional super-admin grants through the console; adds audited domain request/block states and public TXT challenges without DNS/provider side effects; and adds platform feature definitions, tenant overrides and a tenant-scoped evaluation RPC. Product routes clearly state that feature-gate enforcement is not yet wired. The follow-up command-centre patch adds graceful authorization/overview failure states, navigation for supported and explicitly unavailable platform areas, and a read-only, RLS-gated merchant product directory with search/filter/pagination/details. DEV has the domain, product-read and RPC-fix migrations. Production has none of these later migrations, zero platform-admin rows, and one membership for the designated account. Keep Production administrator bootstrap separate from these migrations; the two-RPC-only Production candidate is not approved or applied. No Production migration, integration activation, payment action or user-membership change was made.

@@ -1,0 +1,22 @@
+export const dynamic='force-dynamic';
+import {requirePlatformAdmin} from '@/lib/platform-admin';
+import {setDomainBlocked} from '@/app/admin/actions';
+import {AdminDomainAction} from '../AdminDomainAction';
+type Domain={domain_id:string;domain:string;organization_id:string;organization_name:string;verification_status:'pending_verification'|'blocked';block_reason:string|null;requested_by_email:string;created_at:string};
+type Overview={requests:number;pending_verification:number;blocked:number;dns_verification:string;registrar:string;ssl:string;custom_domain_routing:string};
+export default async function PlatformDomains({searchParams}:{searchParams:Promise<{q?:string;message?:string}>}){
+  const[{client,role},query]=await Promise.all([requirePlatformAdmin(),searchParams]);const search=(query.q??'').trim();
+  const[{data:rows,error},{data:overviewData,error:overviewError}]=await Promise.all([client.rpc('platform_search_domains',{p_query:search||null,p_limit:100}),client.rpc('platform_domain_overview')]);
+  if(error||overviewError||!overviewData)throw new Error('Unable to load the platform domain directory.');
+  const domains=(rows??[]) as Domain[];const overview=overviewData as Overview;
+  return <>
+    <section className="admin-page-heading"><div><span className="admin-eyebrow">PLATFORM DOMAIN CENTRE</span><h1>Domain records, <em>no guesswork.</em></h1><p>Organization domain requests and their actual registry state.</p></div><span className="integration-health-pill">{overview.requests} REQUESTS</span></section>
+    {query.message&&<div className="admin-toast" role="status">{query.message.replaceAll('+',' ')}</div>}
+    <section className="domain-honesty-banner admin-domain-notice"><span>◈</span><div><strong>Registry management only—not DNS or hosting.</strong><p>DNS ownership checks, registrar integrations, SSL/TLS monitoring, renewal notices, DNS editing and custom-domain routing are not implemented. A block action affects the Vendora domain-request registry only.</p></div></section>
+    <section className="integration-summary-grid domain-admin-stats"><article><span>DOMAIN REQUESTS</span><strong>{overview.requests}</strong><small>Stored organization records</small></article><article><span>AWAITING VERIFICATION</span><strong>{overview.pending_verification}</strong><small>Pending records; no DNS verification performed</small></article><article><span>BLOCKED REQUESTS</span><strong>{overview.blocked}</strong><small>Registry status only</small></article><article><span>SSL / ROUTING</span><strong>Not configured</strong><small>No domain provider is connected</small></article></section>
+    <section className="admin-panel"><form className="admin-filter-bar" method="get"><label><span className="sr-only">Search domain or organization</span><span>⌕</span><input name="q" defaultValue={search} placeholder="Search domain or organization"/><button type="submit">Search domains</button></label><span>Showing up to 100 matching domains</span></form>
+      {domains.length?<div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>DOMAIN</th><th>ORGANIZATION</th><th>REQUESTED BY</th><th>REGISTRY STATUS</th><th>CREATED</th><th>CONTROL</th></tr></thead><tbody>{domains.map((domain)=><tr key={domain.domain_id}><td><strong>{domain.domain}</strong><small className="table-subline">{domain.domain_id}</small></td><td>{domain.organization_name}<small className="table-subline">{domain.organization_id}</small></td><td>{domain.requested_by_email}</td><td><span className={`admin-state ${domain.verification_status==='blocked'?'suspended':'pending'}`}><i/>{domain.verification_status.replaceAll('_',' ')}</span>{domain.block_reason&&<small className="table-subline">{domain.block_reason}</small>}</td><td>{new Date(domain.created_at).toLocaleDateString()}</td><td>{role==='SUPER_ADMIN'?<AdminDomainAction action={setDomainBlocked} id={domain.domain_id} domain={domain.domain} blocked={domain.verification_status==='blocked'}/>:<span className="restricted-control">SUPER_ADMIN ONLY</span>}</td></tr>)}</tbody></table></div>:<div className="admin-empty-state"><span>◎</span><h2>No domain requests found.</h2><p>Tenant domain records will appear here after a workspace owner creates one.</p></div>}
+    </section>
+    <div className="admin-security-note"><span>◈</span><p>Blocking a request records an actor, reason and timestamp. It does not change DNS, remove a registrar connection, or disable custom-domain traffic because no provider or routing integration exists.</p></div>
+  </>;
+}

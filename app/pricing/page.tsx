@@ -13,7 +13,6 @@ export default async function PricingPage() {
   const client = await supabase({ readOnly: true });
   const starterProvisioned = await readFreeStarterProvisioning(client);
   return <main className="pricing-page">
-    <nav className="pricing-nav"><Link href="/" className="pricing-brand"><span>V</span> VENDORA<span className="pricing-period">.</span></Link><Link href="/login">Sign in ↗</Link></nav>
     <header className="pricing-hero"><span className="pricing-kicker">{starterProvisioned ? 'SIMPLE START. ROOM TO GROW.' : 'PLAN AVAILABILITY'}</span><h1>{starterProvisioned ? <>Your first store,<br/><em>on us.</em></> : <>Plans are being<br/><em>prepared.</em></>}</h1><p>{starterProvisioned ? 'Start building with no monthly fee and no payment details. Your Free Starter plan is permanent; future paid tiers will be published only when their features and billing are ready.' : 'Free Starter is not currently provisioned in this environment. We are not advertising a plan or accepting onboarding until availability is confirmed.'}</p></header>
     <section className="pricing-grid" aria-label="VENDORA plans">
       {starterProvisioned ? <article className="pricing-card pricing-featured">

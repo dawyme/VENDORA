@@ -24,7 +24,7 @@ const groups: Array<{ title: string; items: Item[] }> = [
     { label: 'Suppliers', href: '/dashboard/suppliers', icon: 'suppliers', available: true }, { label: 'Integrations', icon: 'integrations', note: 'Coming soon' }, { label: 'Fulfilment', icon: 'fulfilment', note: 'Coming soon' },
   ] },
   { title: 'BUSINESS', items: [
-    { label: 'Settings', icon: 'settings', note: 'Coming soon' }, { label: 'Team', icon: 'team', note: 'Coming soon' }, { label: 'Billing', icon: 'billing', note: 'Coming soon' },
+    { label: 'Settings', icon: 'settings', note: 'Coming soon' }, { label: 'Team', icon: 'team', note: 'Coming soon' }, { label: 'Plan & usage', href: '/dashboard/plan', icon: 'billing', available: true },
   ] },
 ];
 const searchable = groups.flatMap((group) => group.items).filter((item): item is Item & { href: string } => Boolean(item.href));

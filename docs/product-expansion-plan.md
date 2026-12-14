@@ -1,6 +1,6 @@
 # VENDORA product expansion plan
 
-This plan is based on the checked-out PR #4 branch, its migrations/tests, and read-only inspection of the connected Supabase projects on 2026-12-12. It is an implementation sequence, not a claim that roadmap modules are already operational.
+This plan is based on the checked-out PR #4 branch, its migrations/tests, and read-only inspection of connected Supabase projects on 2026-12-13. It is an implementation sequence, not a claim that roadmap modules are already operational.
 
 ## Inspected baseline
 
@@ -11,9 +11,10 @@ This plan is based on the checked-out PR #4 branch, its migrations/tests, and re
 - Provider-neutral supplier types/registry/capability checks, normalization, credential-envelope helper and paid-order guard. No live provider or worker is connected.
 - Separate Platform Admin routes for real overview/adoption metrics, tenant/user lookups and controls, plan definitions, stored subscription records, integration/sync observations, audit and database-only health. Most billing, jobs, webhook and provider status is explicitly unavailable.
 - Platform identity is independent of merchant membership. Read-only development inspection confirmed the named, verified administrator already has `SUPER_ADMIN`, `business_id IS NULL`, and no organization membership. No role or membership was changed.
+- PR #4 adds a permanent $0 Starter plan with first-organization assignment, one-store server enforcement, merchant plan/usage view, public plan roadmap and SUPER_ADMIN plan assignment/promotion controls. Product/inventory CRUD, orders, customers, checkout, analytics, staff invitations and storage metering remain unavailable; those limits are configurable metadata but are not represented as live capabilities.
 
 ### Not implemented / not represented as live
-- Merchant product persistence exists (`merchant_products`) and tenant SELECT is RLS-scoped, but merchant product CRUD/publishing remain unimplemented. The PR adds a read-only platform directory behind an additive RLS policy, now confirmed applied in VENDORA-DEV only; Production state is unknown.
+- Merchant product persistence exists (`merchant_products`) and tenant SELECT is RLS-scoped, but merchant product CRUD/publishing remain unimplemented. The PR adds a read-only platform directory behind an additive RLS policy, confirmed applied in VENDORA-DEV; the Production policy/readiness RPC are absent.
 - Orders, carts/checkout, customers/CRM, payment/transaction ledger, refunds, fulfillment and shipping.
 - Multi-vendor marketplace, moderation, commissions, balances and payouts.
 - Domain verification/provider, DNS editing, registrar/SSL automation, custom-domain routing.
@@ -25,7 +26,7 @@ This plan is based on the checked-out PR #4 branch, its migrations/tests, and re
 ### Database status observed (read-only)
 - Connected project `VENDORA-DEV's Project`: the platform-admin base migration is recorded at `20261213024501`. The three later migrations are now reflected under connector-generated ledger versions `20261213162432`, `20261213162433` and `20261213164836`, with names matching migrations 300/400 and the RPC-fix migration. These versions differ from repository filename prefixes and require reconciliation before future CLI use. The stored platform-admin migration SQL was previously checked against the source. A current read-only probe found exactly one active designated SUPER_ADMIN, the protection index/trigger, RLS enabled on affected tables and the read-only platform product policy.
 - Connected project `VENDORA-RECOVERY`: no migration records. Its name does not establish that it is production.
-- No project identified as production is visible in the connected project list. Therefore production migration state is **unknown**, not assumed empty or current. No production project was queried or changed.
+- VENDORA-PROD (`jysnbjspxsjherpnqsoz`) was inspected read-only on 2026-12-13. Its migration ledger ends at `20261212220000_platform_admin_console` (connector version `20261213031740`); migrations 300/400/500 are absent. Production state is therefore known for the inspected objects, not inferred from DEV. No Production project data or schema was changed.
 - The repository migration filename was aligned to the already-applied development version to avoid replaying that migration. Do not run a production migration based on these observations.
 
 ## Delivery sequence
@@ -66,4 +67,4 @@ This plan is based on the checked-out PR #4 branch, its migrations/tests, and re
 
 ## Current tranche delivered in PR #4
 
-The current additive tranche reconciles the platform migration filename to the exact SQL/version already recorded in VENDORA-DEV; protects the designated `SUPER_ADMIN` against role changes and blocks additional super-admin grants through the console; adds audited domain request/block states and public TXT challenges without DNS/provider side effects; and adds platform feature definitions, tenant overrides and a tenant-scoped evaluation RPC. Product routes clearly state that feature-gate enforcement is not yet wired. The follow-up command-centre patch adds graceful authorization/overview failure states, navigation for supported and explicitly unavailable platform areas, and a read-only, RLS-gated merchant product directory with search/filter/pagination/details. A later read-only inspection confirms the domain, product-read and RPC-fix migrations are applied in VENDORA-DEV, not Production. No Production migration, integration activation, payment action or user-membership change was made.
+The current additive tranche reconciles the platform migration filename to the exact SQL/version already recorded in VENDORA-DEV; protects the designated `SUPER_ADMIN` against role changes and blocks additional super-admin grants through the console; adds audited domain request/block states and public TXT challenges without DNS/provider side effects; and adds platform feature definitions, tenant overrides and a tenant-scoped evaluation RPC. Product routes clearly state that feature-gate enforcement is not yet wired. The follow-up command-centre patch adds graceful authorization/overview failure states, navigation for supported and explicitly unavailable platform areas, and a read-only, RLS-gated merchant product directory with search/filter/pagination/details. DEV has the domain, product-read and RPC-fix migrations. Production has none of these later migrations, zero platform-admin rows, and one membership for the designated account. Keep Production administrator bootstrap separate from these migrations; the two-RPC-only Production candidate is not approved or applied. No Production migration, integration activation, payment action or user-membership change was made.

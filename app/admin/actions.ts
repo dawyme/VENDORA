@@ -104,5 +104,28 @@ export async function savePlatformPlan(form: FormData) {
     p_entitlements: entitlements, p_active: text(form, 'active') === 'true',
   });
   if (error) fail(path, 'The plan was not saved. Check that its code is unique and the values are valid.');
-  revalidatePath(path); revalidatePath('/admin');
+  revalidatePath(path); revalidatePath('/admin'); revalidatePath('/dashboard'); revalidatePath('/dashboard/stores'); revalidatePath('/dashboard/plan');
+}
+
+export async function assignOrganizationPlan(form: FormData) {
+  const { client, role } = await adminActionContext();
+  const path = '/admin/plans';
+  if (role !== 'SUPER_ADMIN') fail(path, 'Only a SUPER_ADMIN can assign organization plans.');
+  const organizationId = text(form, 'organization_id');
+  const planId = text(form, 'plan_id');
+  const assignmentType = text(form, 'assignment_type');
+  const reason = text(form, 'reason');
+  const expiryInput = text(form, 'entitlement_expires_at');
+  if (!organizationId || !planId || !['standard','promotion','trial'].includes(assignmentType)) fail(path, 'Select an organization, active plan and assignment type.');
+  if (assignmentType !== 'standard' && (reason.length < 5 || reason.length > 500)) fail(path, 'Promotions and trials require an audit reason of 5–500 characters.');
+  if (assignmentType === 'trial' && !expiryInput) fail(path, 'A trial end date is required.');
+  const expiry = expiryInput ? new Date(expiryInput) : null;
+  if (expiryInput && (!expiry || !Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now())) fail(path, 'The entitlement end date must be in the future.');
+  if (assignmentType === 'standard' && expiry) fail(path, 'Standard plan assignments cannot expire.');
+  const { error } = await client.rpc('platform_assign_organization_plan', {
+    p_organization_id: organizationId, p_plan_id: planId, p_assignment_type: assignmentType,
+    p_reason: reason || null, p_entitlement_expires_at: expiry?.toISOString() ?? null,
+  });
+  if (error) fail(path, 'Plan was not assigned. A paid plan requires an explicit promotional/trial assignment until billing exists.');
+  revalidatePath(path); revalidatePath('/admin/audit'); revalidatePath('/dashboard'); revalidatePath('/dashboard/plan');
 }

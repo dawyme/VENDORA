@@ -10,7 +10,7 @@ const migrations = [
   '20261212000000_lock_down_public_default_privileges.sql', '20261212194925_user_profiles.sql',
   '20261212210000_phase_two_stores_suppliers.sql', '20261213024501_platform_admin_console.sql',
   '20261213030000_domains_and_feature_flags.sql', '20261213040000_platform_admin_product_read.sql',
-  '20261213050000_fix_platform_admin_rpc_query_errors.sql',
+  '20261213050000_fix_platform_admin_rpc_query_errors.sql', '20261213060000_free_starter_plan.sql',
 ];
 
 test('platform control plane enforces SUPER_ADMIN isolation, tenant/user controls and audit', async () => {
@@ -33,6 +33,8 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
         ('20000000-0000-4000-8000-000000000003','vendora890@gmail.com',now(),now(),'{}');
     `);
     for (const migration of migrations) await db.exec(readFileSync(`supabase/migrations/${migration}`, 'utf8'));
+    // Exercise the isolated Production candidate without adding it to the default migration chain.
+    await db.exec(readFileSync('supabase/production-candidates/20261213060000_prod_platform_admin_rpc_repairs.sql', 'utf8'));
     const merchant = '20000000-0000-4000-8000-000000000001';
     const operator = '20000000-0000-4000-8000-000000000002';
     const owner = '20000000-0000-4000-8000-000000000003';
@@ -43,6 +45,13 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     const orgA = (await db.query("select public.create_merchant_organization('Merchant A') as id")).rows[0].id;
     const storeId = (await db.query(`select public.save_store(null,$1,'A Store','merchant-a-store','A published independent shop',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','') as id`,[orgA])).rows[0].id;
     await db.query('select public.set_store_publication($1,true)',[storeId]);
+    const merchantPlan=(await db.query('select public.merchant_plan_summary() as data')).rows[0].data;
+    assert.equal(merchantPlan.plan.code,'starter');
+    assert.equal(merchantPlan.plan.monthly_price_minor,0);
+    assert.equal(merchantPlan.limits.stores,1);
+    assert.equal(merchantPlan.usage.stores,1);
+    assert.equal(merchantPlan.subscription.billing_provider,'not_configured');
+    await assert.rejects(db.query(`select public.save_store(null,$1,'Second Store','merchant-a-second','Another storefront',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','')`,[orgA]),/Plan store limit reached/);
     await reset(); await setUser(operator);
     const orgB = (await db.query("select public.create_merchant_organization('Merchant B') as id")).rows[0].id;
     const storeB = (await db.query(`select public.save_store(null,$1,'B Store','merchant-b-store','A second independent shop',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','') as id`,[orgB])).rows[0].id;
@@ -68,7 +77,8 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     assert.equal(overview.organizations,2);
     assert.equal(overview.stores,2);
     assert.equal(overview.published_stores,1);
-    assert.equal(overview.subscriptions,0);
+    assert.equal(overview.subscriptions,2);
+    assert.equal(overview.active_subscriptions,2);
     assert.equal(overview.billing_integration,'not_configured');
     assert.equal(overview.webhook_processing,'not_implemented');
     assert.ok(overview.growth.length > 0);
@@ -120,14 +130,39 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await db.query('select public.platform_set_admin_access($1,null)',[operator]);
     assert.equal((await db.query('select public.platform_my_role() as role')).rows[0].role,'SUPER_ADMIN');
 
-    const plan = (await db.query(`select public.platform_save_plan(null,'studio','Studio plan','Reviewed plan','USD',2900,29000,'{"stores":3,"custom_domain":true}'::jsonb,true) as id`)).rows[0].id;
-    assert.equal((await db.query('select count(*)::int as count from public.platform_list_plans()')).rows[0].count,1);
-    assert.equal((await db.query('select count(*)::int as count from public.platform_list_subscriptions()')).rows[0].count,0);
+    const plan = (await db.query(`select public.platform_save_plan(null,'studio','Studio plan','Reviewed plan','USD',2900,29000,'{"limits":{"stores":3},"custom_domain":true}'::jsonb,true) as id`)).rows[0].id;
+    assert.equal((await db.query('select count(*)::int as count from public.platform_list_plans()')).rows[0].count,5);
+    assert.equal((await db.query('select count(*)::int as count from public.platform_list_subscriptions()')).rows[0].count,2);
+    assert.equal((await db.query('select count(*)::int as count from public.platform_public_plans()')).rows[0].count,1);
+    const plans=(await db.query('select * from public.platform_list_plans()')).rows.map((row)=>row.platform_list_plans);
+    const starter=plans.find((item)=>item.code==='starter');
+    assert.ok(starter);
+    await assert.rejects(db.query("select public.platform_save_plan($1,'starter','Starter','Must stay free','USD',100,0,$2::jsonb,true)",[starter.id,JSON.stringify(starter.entitlements)]),/Free Starter must remain active/);
+    await assert.rejects(db.query("select public.platform_assign_organization_plan($1,$2,'standard')",[orgA,plan]),/Paid plan assignment requires/);
+    await db.query("select public.platform_assign_organization_plan($1,$2,'trial','QA trial approval',now()+interval '14 days')",[orgA,plan]);
+    const assigned=(await db.query('select * from public.platform_list_plan_assignments()')).rows.map((row)=>row.platform_list_plan_assignments).find((item)=>item.organization_id===orgA);
+    assert.equal(assigned.plan_code,'studio');
+    assert.equal(assigned.assignment_type,'trial');
+    assert.equal(assigned.usage.stores,1);
+    assert.ok((await db.query("select count(*)::int as count from public.platform_audit_history(100) where (platform_audit_history->>'action')='plan.assigned'")).rows[0].count===1);
     await assert.rejects(db.query("select public.platform_save_plan($1,'bad','Bad','', 'USD',-1,0,'{}'::jsonb,true)",[plan]),/Invalid plan details/);
 
     await db.query("select public.platform_save_feature_flag('catalog.write','Catalog editing','Merchant product editing capability',true,'approved launch gate')");
     await reset(); await setUser(merchant);
+    const trialPlan=(await db.query('select public.merchant_plan_summary() as data')).rows[0].data;
+    assert.equal(trialPlan.plan.code,'studio');
+    assert.equal(trialPlan.subscription.assignment_type,'trial');
+    await assert.rejects(db.query("select public.platform_assign_organization_plan($1,$2,'promotion','not authorized')",[orgA,plan]),/Super administrator access required/);
+    await assert.rejects(db.query("select public.platform_save_plan(null,'attacker','Attacker','', 'USD',1,0,'{}'::jsonb,true)"),/Super administrator access required/);
     assert.equal((await db.query("select public.platform_feature_enabled('catalog.write',$1) as enabled",[orgA])).rows[0].enabled,true);
+    await reset(); await setUser(owner);
+    await db.query("select public.platform_assign_organization_plan($1,$2,'standard')",[orgA,starter.id]);
+    await reset(); await setUser(merchant);
+    const downgradedPlan=(await db.query('select public.merchant_plan_summary() as data')).rows[0].data;
+    assert.equal(downgradedPlan.plan.code,'starter');
+    assert.equal(downgradedPlan.usage.stores,1);
+    assert.equal((await db.query('select count(*)::int as count from public.stores where organization_id=$1',[orgA])).rows[0].count,1);
+    await assert.rejects(db.query(`select public.save_store(null,$1,'Third Store','merchant-a-third','One more storefront',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','')`,[orgA]),/Plan store limit reached/);
     assert.equal((await db.query("select public.platform_feature_enabled('catalog.write',$1) as enabled",[orgB])).rows[0].enabled,false);
     await assert.rejects(db.query("select public.platform_set_organization_feature($1,'catalog.write',false,'bad actor')",[orgA]),/Super administrator access required/);
     await reset(); await setUser(owner);
@@ -194,6 +229,7 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await assert.rejects(db.query("select public.platform_set_organization_status($1,'suspended','bad actor')",[orgB]),/Super administrator access required/);
     await assert.rejects(db.exec("insert into public.platform_admins(user_id,platform_role) values('20000000-0000-4000-8000-000000000001','SUPER_ADMIN')"),/permission denied/);
     await reset(); await db.exec("set role anon; select set_config('request.jwt.claim.sub','',false)");
+    assert.equal((await db.query('select count(*)::int as count from public.platform_public_plans()')).rows[0].count,1);
     await assert.rejects(db.query('select public.platform_overview()'),/permission denied/);
     await assert.rejects(db.query('select * from public.platform_admins'),/permission denied/);
     await assert.rejects(db.query('select * from public.platform_audit_logs'),/permission denied/);
@@ -201,5 +237,42 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await assert.rejects(db.query('select * from public.platform_feature_flags'),/permission denied/);
     await assert.rejects(db.query('select * from public.organization_feature_overrides'),/permission denied/);
     await assert.rejects(db.query('select * from public.merchant_products'),/permission denied/);
+  } finally { await db.close(); }
+});
+
+test('isolated Production RPC candidate runs against base schema without optional migrations', async () => {
+  const db = await PGlite.create({ loadDataDir: await dataDir() });
+  try {
+    await db.exec(`
+      create role anon nologin; create role authenticated nologin; create role service_role nologin;
+      create schema auth;
+      create table auth.users (id uuid primary key,email character varying(255),email_confirmed_at timestamptz,created_at timestamptz);
+      create table public.user_profiles (id uuid primary key,display_name text);
+      create table public.platform_user_controls (user_id uuid primary key,status text);
+      create table public.platform_admins (user_id uuid primary key,platform_role text,active boolean);
+      create table public.organization_members (organization_id uuid,user_id uuid,role text);
+      create table public.organizations (id uuid primary key,name text);
+      create table public.supplier_connections (id uuid primary key,provider_key text,status text,verified_at timestamptz,enabled boolean);
+      create table public.supplier_sync_runs (id uuid primary key,connection_id uuid,started_at timestamptz,operation text,status text,safe_error text);
+      create function public.platform_require_admin() returns void language plpgsql as $$ begin return; end $$;
+      insert into auth.users values ('30000000-0000-4000-8000-000000000001','owner@example.test',now(),now());
+      insert into public.user_profiles values ('30000000-0000-4000-8000-000000000001','Owner');
+      insert into public.organizations values ('40000000-0000-4000-8000-000000000001','Tenant');
+      insert into public.organization_members values ('40000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','owner');
+      insert into public.supplier_connections values ('50000000-0000-4000-8000-000000000001','sample','connected',now(),true);
+      insert into public.supplier_sync_runs values ('60000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001',now(),'catalog','success',null);
+    `);
+    await db.exec(readFileSync('supabase/production-candidates/20261213060000_prod_platform_admin_rpc_repairs.sql', 'utf8'));
+    const user = (await db.query("select * from public.platform_search_users('owner@example.test',10)")).rows[0];
+    assert.equal(user.email,'owner@example.test');
+    assert.deepEqual(user.memberships,[{organization_id:'40000000-0000-4000-8000-000000000001',organization_name:'Tenant',role:'owner'}]);
+    const integrations = (await db.query('select public.platform_integrations_overview() as data')).rows[0].data;
+    assert.equal(integrations.connections,1);
+    assert.equal(integrations.recent_syncs[0].id,'60000000-0000-4000-8000-000000000001');
+    const optionalDomainObjects=(await db.query("select to_regclass('public.organization_domains') as domains,to_regprocedure('public.platform_search_domains(text,integer)') as domain_rpc")).rows[0];
+    assert.equal(optionalDomainObjects.domains,null);
+    assert.equal(optionalDomainObjects.domain_rpc,null);
+    assert.equal((await db.query("select has_function_privilege('authenticated','public.platform_search_users(text,integer)','execute') as auth_execute,has_function_privilege('anon','public.platform_search_users(text,integer)','execute') as anon_execute")).rows[0].auth_execute,true);
+    assert.equal((await db.query("select has_function_privilege('anon','public.platform_search_users(text,integer)','execute') as anon_execute")).rows[0].anon_execute,false);
   } finally { await db.close(); }
 });

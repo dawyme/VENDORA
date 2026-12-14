@@ -7,14 +7,15 @@ type Activity = { key: string; title: string; detail: string; at: string; kind: 
 
 export default async function Dashboard() {
   const { client, user, organizationName } = await requireMerchant();
-  const [storesResult, productsResult, connectionsResult, inventoryResult, syncResult] = await Promise.all([
+  const [storesResult, productsResult, connectionsResult, inventoryResult, syncResult, planResult] = await Promise.all([
     client.from('stores').select('id,name,slug,status,created_at,updated_at').order('created_at', { ascending: false }),
     client.from('merchant_products').select('id', { count: 'exact', head: true }),
     client.from('supplier_connections').select('id,status,enabled', { count: 'exact' }),
     client.from('supplier_inventory').select('supplier_variant_id', { count: 'exact', head: true }),
     client.from('supplier_sync_runs').select('id,operation,status,started_at').order('started_at', { ascending: false }).limit(5),
+    client.rpc('merchant_plan_summary'),
   ]);
-  if (storesResult.error || productsResult.error || connectionsResult.error || inventoryResult.error || syncResult.error) throw new Error('Unable to load your business overview.');
+  if (storesResult.error || productsResult.error || connectionsResult.error || inventoryResult.error || syncResult.error || planResult.error) throw new Error('Unable to load your business overview.');
   const stores = storesResult.data ?? [];
   const publishedCount = stores.filter((store) => store.status === 'published').length;
   const configuredSteps = 2;
@@ -25,12 +26,18 @@ export default async function Dashboard() {
     ...(syncResult.data ?? []).map((run) => ({ key: `sync-${run.id}`, title: `${run.operation.replaceAll('_', ' ')} ${run.status}`, detail: 'Supplier synchronization', at: run.started_at, kind: 'sync' as const, status: run.status })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 4);
   const firstStore = stores[0];
+  const planSummary = planResult.data as { plan: { name: string; monthly_price_minor: number }; limits: { stores?: number }; usage: { stores: number } };
+  const storeLimit = Number(planSummary.limits?.stores);
+  if (!Number.isInteger(storeLimit) || storeLimit < 1) throw new Error('The current plan does not have a valid store limit.');
+  const storeLimitReached = stores.length >= storeLimit;
 
   return <DashboardShell organizationName={organizationName} userEmail={user.email ?? undefined} pageTitle="Overview">
     <section className="page-intro">
       <div><span className="eyebrow-label">BUSINESS OVERVIEW <i /></span><h1>Build something <em>remarkable.</em></h1><p>Your independent business, all in one place.</p></div>
-      <div className="intro-actions"><span className="today-chip">YOUR WORKSPACE</span><Link className="button-primary" href="/dashboard/stores#new-store">Create a store <span>↗</span></Link></div>
+      <div className="intro-actions"><span className="today-chip">YOUR WORKSPACE</span><Link className="button-primary" href={storeLimitReached ? '/dashboard/plan' : '/dashboard/stores#new-store'}>{storeLimitReached ? 'Explore plans' : 'Create a store'} <span>↗</span></Link></div>
     </section>
+
+    <Link href="/dashboard/plan" className="plan-dashboard-strip"><span className="plan-dashboard-icon">✳</span><span><small>YOUR CURRENT PLAN</small><strong>{planSummary.plan.name} · ${planSummary.plan.monthly_price_minor === 0 ? '0 forever' : (planSummary.plan.monthly_price_minor / 100).toFixed(2) + ' / month'}</strong></span><span className="plan-dashboard-usage">{planSummary.usage.stores} / {storeLimit} stores used</span><span className="plan-dashboard-arrow">View usage ↗</span></Link>
 
     <section className={`launch-card ${progress === 100 ? 'launch-complete' : ''}`} aria-labelledby="launch-title">
       <div className="launch-main"><div className="launch-topline"><span className="launch-symbol">✳</span><span className="launch-kicker">YOUR STORE LAUNCH</span><span className="launch-step-label">{completedSteps} OF {configuredSteps} STEPS</span></div><h2 id="launch-title">{progress === 100 ? 'Your storefront is out in the world.' : 'Take your first steps toward live.'}</h2><p>{progress === 100 ? 'Your first launch milestones are complete. Your business workspace is ready to grow.' : 'A storefront starts with a name and a point of view. We’ll help you get the essentials in place.'}</p><div className="launch-progress" role="progressbar" aria-label="Store launch progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div><small>{progress}% complete</small></div>
@@ -47,7 +54,7 @@ export default async function Dashboard() {
     <div className="overview-panels">
       <section className="surface-card performance-card" aria-labelledby="performance-title"><div className="surface-heading"><div><span className="eyebrow-label">PERFORMANCE</span><h2 id="performance-title">Your business, at a glance</h2></div><span className="quiet-badge">AWAITING ORDERS</span></div><div className="analytics-empty"><div className="analytics-visual" aria-hidden="true"><div className="analytics-ring"><span>↗</span></div><div className="analytics-orbit orbit-a"/><div className="analytics-orbit orbit-b"/><i className="analytics-star star-a">✳</i><i className="analytics-star star-b">·</i></div><div className="analytics-copy"><h3>Made for real momentum.</h3><p>Sales, conversion and order trends will appear when your store has real transaction data. We never fill your dashboard with sample numbers.</p><Link href={firstStore ? `/dashboard/stores/${firstStore.id}` : '/dashboard/stores'} className="inline-action">{firstStore ? 'Keep shaping your store' : 'Start with your storefront'} <span>↗</span></Link></div></div></section>
 
-      <section className="surface-card quick-actions-card" aria-labelledby="quick-actions-title"><div className="surface-heading"><div><span className="eyebrow-label">YOUR NEXT MOVE</span><h2 id="quick-actions-title">Quick actions</h2></div><span className="sparkle-mark">✳</span></div><div className="quick-action-list"><Link href="/dashboard/stores#new-store"><span className="action-icon action-store">▧</span><span><strong>{stores.length ? 'Create another store' : 'Create your first store'}</strong><small>Shape your own storefront</small></span><span className="action-arrow">↗</span></Link>{firstStore && <Link href={`/dashboard/stores/${firstStore.id}`}><span className="action-icon action-edit">◈</span><span><strong>Customize your storefront</strong><small>Refine colors, story and search details</small></span><span className="action-arrow">↗</span></Link>}<Link href="/dashboard/suppliers"><span className="action-icon action-supplier">⌘</span><span><strong>Explore suppliers</strong><small>Review the integration foundation</small></span><span className="action-arrow">↗</span></Link></div><div className="action-footnote"><span>◇</span> Product tools are in development. No actions here will invent sales or inventory.</div></section>
+      <section className="surface-card quick-actions-card" aria-labelledby="quick-actions-title"><div className="surface-heading"><div><span className="eyebrow-label">YOUR NEXT MOVE</span><h2 id="quick-actions-title">Quick actions</h2></div><span className="sparkle-mark">✳</span></div><div className="quick-action-list"><Link href={storeLimitReached?'/dashboard/plan':'/dashboard/stores#new-store'}><span className="action-icon action-store">▧</span><span><strong>{storeLimitReached?'Explore plan options':stores.length?'Create another store':'Create your first store'}</strong><small>{storeLimitReached?'Review your usage and future tiers':'Shape your own storefront'}</small></span><span className="action-arrow">↗</span></Link>{firstStore && <Link href={`/dashboard/stores/${firstStore.id}`}><span className="action-icon action-edit">◈</span><span><strong>Customize your storefront</strong><small>Refine colors, story and search details</small></span><span className="action-arrow">↗</span></Link>}<Link href="/dashboard/suppliers"><span className="action-icon action-supplier">⌘</span><span><strong>Explore suppliers</strong><small>Review the integration foundation</small></span><span className="action-arrow">↗</span></Link></div><div className="action-footnote"><span>◇</span> Product tools are in development. No actions here will invent sales or inventory.</div></section>
 
       <section className="surface-card activity-card" aria-labelledby="activity-title"><div className="surface-heading"><div><span className="eyebrow-label">WORKSPACE LOG</span><h2 id="activity-title">Recent activity</h2></div><span className="activity-count">{activities.length} recent</span></div>{activities.length ? <ul className="activity-list">{activities.map((activity) => <li key={activity.key}><span className={`activity-marker ${activity.kind}`} /> <span className="activity-copy"><strong>{activity.title}</strong><small>{activity.detail}</small></span><time dateTime={activity.at}>{new Date(activity.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></li>)}</ul> : <div className="activity-empty-compact"><span className="activity-empty-icon">◷</span><p>Store setup and supplier sync events will appear here as they happen.</p></div>}</section>
 

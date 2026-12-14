@@ -103,7 +103,12 @@ export async function saveStore(data: FormData) {
     p_homepage_sections: safeSections.map((type) => ({ type })),
     p_seo_title: value(data, 'seo_title'), p_seo_description: value(data, 'seo_description'),
   });
-  if (error || !savedId) fail(storeId ? `/dashboard/stores/${storeId}` : '/dashboard/stores', 'Could not save the store. Check that its URL is available and try again.');
+  if (error || !savedId) {
+    const message = error?.message?.includes('Plan store limit reached')
+      ? 'Your plan store limit has been reached. Review Plan & usage for available options; existing stores remain untouched.'
+      : 'Could not save the store. Check that its URL is available and try again.';
+    fail(storeId ? `/dashboard/stores/${storeId}` : '/dashboard/stores', message);
+  }
   revalidatePath('/dashboard'); revalidatePath('/dashboard/stores'); revalidatePath(`/dashboard/stores/${savedId}`);
   redirect(`/dashboard/stores/${savedId}?saved=1`);
 }

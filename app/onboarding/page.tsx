@@ -22,7 +22,9 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
   return <main className="form-shell"><div className="form-card">
     <div className="eyebrow muted">LET’S GET STARTED</div>
     <h1>Meet your business.</h1>
-    <p>First, tell us the name of your business. You can build on this foundation as Vendora grows.</p>
+    <p>First, tell us the name of your business. This creates your organization and assigns Free Starter automatically.</p>
+    <div className="onboarding-plan-callout"><span>✳</span><div><strong>Free Starter · $0 forever</strong><small>One organization, one VENDORA-hosted store. No payment details needed.</small></div></div>
+    <p className="onboarding-plan-note">Products, inventory, orders, customer management, checkout and sales analytics are not available yet. See the <Link href="/pricing">plan details</Link>.</p>
     {message && <p className="message" role="status">{message}</p>}
     {data?.length ? <p><Link href="/dashboard">Go to your dashboard</Link></p> :
       <form action={onboard}><label>Business name<input name="name" minLength={2} maxLength={100} required autoComplete="organization"/></label><button>Continue ↗</button></form>}

@@ -67,7 +67,7 @@ test('pre-migration-600 schema has no Starter RPC/assignment and remains safe fo
 
     // The follow-up guard can be installed without migration 600: direct RPC
     // inserts are denied, while updates to existing merchant records still work.
-    await db.exec(readFileSync('supabase/migrations/20261213070000_fail_closed_store_creation.sql', 'utf8'));
+    await db.exec(readFileSync('supabase/migrations/20261214132823_fail_closed_store_creation.sql', 'utf8'));
     await db.exec('set role authenticated');
     await assert.rejects(db.query(`select public.save_store(null,$1,'Blocked Store','blocked-store','Must not be inserted',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','')`,[organizationId]), /Plan entitlement enforcement unavailable/);
     assert.equal((await db.query(`select public.save_store($1,$2,'Legacy Store','legacy-store','Edited existing store',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','') as id`,[storeId,organizationId])).rows[0].id,storeId);

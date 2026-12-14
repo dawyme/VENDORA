@@ -6,7 +6,8 @@ export type PlatformRole = 'SUPER_ADMIN' | 'PLATFORM_ADMIN';
 const platformRoles = new Set<PlatformRole>(['SUPER_ADMIN', 'PLATFORM_ADMIN']);
 
 export function isMissingPlatformRpc(error: { code?: string; message?: string }) {
-  return error.code === 'PGRST202' || error.code === '42883' || /function .*platform_(my_role|user_is_active).* does not exist|could not find the function/i.test(error.message ?? '');
+  return (error.code === 'PGRST202' || error.code === '42883')
+    && /platform_(my_role|user_is_active)/i.test(error.message ?? '');
 }
 
 export async function readPlatformRole(client: Awaited<ReturnType<typeof supabase>>): Promise<PlatformRole | null> {

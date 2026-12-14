@@ -11,6 +11,7 @@ const migrations = [
   '20261212210000_phase_two_stores_suppliers.sql', '20261213024501_platform_admin_console.sql',
   '20261213030000_domains_and_feature_flags.sql', '20261213040000_platform_admin_product_read.sql',
   '20261213050000_fix_platform_admin_rpc_query_errors.sql', '20261213060000_free_starter_plan.sql',
+  '20261213070000_fail_closed_store_creation.sql',
 ];
 
 test('platform control plane enforces SUPER_ADMIN isolation, tenant/user controls and audit', async () => {
@@ -52,6 +53,8 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     assert.equal(merchantPlan.usage.stores,1);
     assert.equal(merchantPlan.subscription.billing_provider,'not_configured');
     await assert.rejects(db.query(`select public.save_store(null,$1,'Second Store','merchant-a-second','Another storefront',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','')`,[orgA]),/Plan store limit reached/);
+    const editedExistingStore=(await db.query(`select public.save_store($1,$2,'A Store','merchant-a-store','An edited existing storefront',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','') as id`,[storeId,orgA])).rows[0].id;
+    assert.equal(editedExistingStore,storeId);
     await reset(); await setUser(operator);
     const orgB = (await db.query("select public.create_merchant_organization('Merchant B') as id")).rows[0].id;
     const storeB = (await db.query(`select public.save_store(null,$1,'B Store','merchant-b-store','A second independent shop',null,'#183d2c','#d4f277','botanical','[{"type":"hero"}]'::jsonb,'','') as id`,[orgB])).rows[0].id;
@@ -229,7 +232,11 @@ test('platform control plane enforces SUPER_ADMIN isolation, tenant/user control
     await assert.rejects(db.query("select public.platform_set_organization_status($1,'suspended','bad actor')",[orgB]),/Super administrator access required/);
     await assert.rejects(db.exec("insert into public.platform_admins(user_id,platform_role) values('20000000-0000-4000-8000-000000000001','SUPER_ADMIN')"),/permission denied/);
     await reset(); await db.exec("set role anon; select set_config('request.jwt.claim.sub','',false)");
-    assert.equal((await db.query('select count(*)::int as count from public.platform_public_plans()')).rows[0].count,1);
+    const publicPlans=(await db.query('select * from public.platform_public_plans()')).rows.map((row)=>row.platform_public_plans);
+    assert.equal(publicPlans.length,1);
+    assert.equal(publicPlans[0].code,'starter');
+    assert.equal(publicPlans[0].monthly_price_minor,0);
+    assert.equal(publicPlans[0].entitlements.limits.stores,1);
     await assert.rejects(db.query('select public.platform_overview()'),/permission denied/);
     await assert.rejects(db.query('select * from public.platform_admins'),/permission denied/);
     await assert.rejects(db.query('select * from public.platform_audit_logs'),/permission denied/);

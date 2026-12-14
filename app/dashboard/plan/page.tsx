@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 import Link from 'next/link';
 import { requireMerchant } from '@/lib/merchant';
 import { DashboardShell } from '../DashboardShell';
+import { isMissingRpc } from '@/lib/plan-availability.mjs';
 
 type PlanSummary = {
   organization_id: string;
@@ -27,7 +28,12 @@ function UsageRow({ label, value, limit, note }: { label: string; value: number 
 export default async function MerchantPlanPage() {
   const { client, organizationName, user } = await requireMerchant();
   const { data, error } = await client.rpc('merchant_plan_summary');
-  if (error || !data) throw new Error('Unable to load your plan and usage.');
+  const summaryUnavailable = Boolean(error && isMissingRpc(error, 'merchant_plan_summary')) || (!error && !data);
+  if (error && !summaryUnavailable) throw new Error('Unable to load your plan and usage.');
+  if (summaryUnavailable) return <DashboardShell organizationName={organizationName} userEmail={user.email ?? undefined} pageTitle="Plan & usage">
+    <section className="plan-page-hero"><div><span className="eyebrow-label">YOUR VENDORA PLAN</span><h1>Plan details <em>unavailable.</em></h1><p>VENDORA could not verify an active plan and its entitlements in this environment.</p></div><span className="plan-free-stamp">NOT VERIFIED</span></section>
+    <section className="plan-usage-panel"><div className="plan-panel-heading"><div><span className="eyebrow-label">ENTITLEMENTS</span><h2>Usage is not available yet</h2><p>No plan, price, or usage limits are being inferred.</p></div></div><div className="status-toast" role="status">Plan summary RPC `merchant_plan_summary` is not available. Store creation stays disabled until entitlement enforcement can be verified. Existing stores remain available to edit.</div><Link href="/dashboard/stores" className="inline-action">View your existing stores ↗</Link></section>
+  </DashboardShell>;
   const summary = data as PlanSummary;
   const limits = summary.limits ?? {};
   const storesLimit = configuredLimit(limits, 'stores');

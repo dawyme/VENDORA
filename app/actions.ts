@@ -6,6 +6,7 @@ import { createInitialBusiness } from '@/lib/onboarding.mjs';
 import { revalidatePath } from 'next/cache';
 import { requireMerchant } from '@/lib/merchant';
 import { isMissingPlatformRpc } from '@/lib/platform-admin';
+import { hasEnforceableStoreEntitlement, isMissingRpc, readFreeStarterProvisioning } from '@/lib/plan-availability.mjs';
 
 function value(data: FormData, key: string) { return String(data.get(key) || '').trim(); }
 function fail(path: string, message: string): never { redirect(`${path}?message=${encodeURIComponent(message)}`); }
@@ -63,6 +64,10 @@ export async function onboard(data: FormData) {
   const { data: active, error: activeError } = await client.rpc('platform_user_is_active');
   if (activeError && !isMissingPlatformRpc(activeError)) fail('/onboarding', 'Unable to verify account access. Please try again.');
   if (!activeError && active === false) redirect('/access-suspended');
+  let starterProvisioned = false;
+  try { starterProvisioned = await readFreeStarterProvisioning(client); }
+  catch { fail('/onboarding', 'Unable to verify that Free Starter is available. No organization was created; please try again.'); }
+  if (!starterProvisioned) fail('/onboarding', 'Free Starter is not provisioned in this environment yet. No organization was created.');
   const { error } = await createInitialBusiness(client, name);
   if (!error) redirect('/dashboard');
   if (error.code === 'P1002') fail('/onboarding', 'Initial onboarding was already completed with different business details.');
@@ -95,6 +100,18 @@ export async function saveStore(data: FormData) {
     fail(storeId ? `/dashboard/stores/${storeId}` : '/dashboard/stores', 'Check the description and secure logo URL.');
   }
   if (!allowedThemes.has(theme)) fail(storeId ? `/dashboard/stores/${storeId}` : '/dashboard/stores', 'Choose an available theme.');
+  if (!storeId) {
+    const { data: planSummary, error: entitlementError } = await client.rpc('merchant_plan_summary');
+    if (entitlementError) {
+      console.error('[stores.create] entitlement check failed', { code: entitlementError.code ?? 'unknown' });
+      fail('/dashboard/stores', isMissingRpc(entitlementError, 'merchant_plan_summary')
+        ? 'Store creation is paused because plan entitlement enforcement is not available in this environment.'
+        : 'Could not verify your plan entitlement. No store was created; please try again.');
+    }
+    if (!hasEnforceableStoreEntitlement(planSummary)) {
+      fail('/dashboard/stores', 'Store creation is paused because a valid plan store limit could not be verified. Existing stores are unchanged.');
+    }
+  }
   const { data: savedId, error } = await client.rpc('save_store', {
     p_store_id: storeId, p_organization_id: organizationId, p_name: name, p_slug: slug,
     p_description: description, p_logo_url: logoUrl || null,

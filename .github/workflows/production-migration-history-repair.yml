@@ -1,0 +1,121 @@
+name: Production migration history repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "inspect = read-only; repair_history = reconcile the eight known legacy versions"
+        required: true
+        type: choice
+        options:
+          - inspect
+          - repair_history
+        default: inspect
+      confirmation:
+        description: 'For repair_history, enter exactly REPAIR VENDORA PRODUCTION HISTORY'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vendora-production-migration-history
+  cancel-in-progress: false
+
+jobs:
+  migration-history:
+    name: Inspect or repair Production migration history
+    runs-on: ubuntu-latest
+    environment: production-migration-repair
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: jysnbjspxsjherpnqsoz
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Validate target and credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$PROJECT_REF" != "jysnbjspxsjherpnqsoz" ]]; then
+            echo "::error::Unexpected Supabase project ref; refusing to continue."
+            exit 1
+          fi
+          if [[ -z "$SUPABASE_ACCESS_TOKEN" || -z "$SUPABASE_DB_PASSWORD" ]]; then
+            echo "::error::Required GitHub Actions secrets are missing."
+            exit 1
+          fi
+          supabase --version
+          # Build the IPv4-compatible Supavisor transaction-pool URL without exposing the password.
+          SUPABASE_DB_URL="$(python3 -c 'import os, urllib.parse; p=urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""); print("postgresql://postgres.jysnbjspxsjherpnqsoz:" + p + "@aws-0-us-east-2.pooler.supabase.com:6543/postgres?sslmode=require")')"
+          echo "::add-mask::$SUPABASE_DB_URL"
+          echo "SUPABASE_DB_URL=$SUPABASE_DB_URL" >> "$GITHUB_ENV"
+          echo "Target project and IPv4 pooler configured. Secret values are not displayed."
+
+      - name: Inspect remote migration history
+        if: inputs.mode == 'inspect' || inputs.mode == 'repair_history'
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase migration list --remote="$SUPABASE_DB_URL"
+
+      - name: Require explicit repair confirmation
+        if: inputs.mode == 'repair_history'
+        shell: bash
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIRMATION" != "REPAIR VENDORA PRODUCTION HISTORY" ]]; then
+            echo "::error::Exact confirmation phrase was not supplied; no history changes made."
+            exit 1
+          fi
+
+      - name: Reconcile only the eight audited legacy history versions
+        if: inputs.mode == 'repair_history'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # These remote-only timestamps were audited against the matching local SQL files.
+          # Repair changes migration tracking only; it does not execute migration SQL.
+          for version in \
+            20261212185337 \
+            20261212185338 \
+            20261212185340 \
+            20261212185343 \
+            20261212185422 \
+            20261213031724 \
+            20261213031731 \
+            20261213031740
+          do
+            supabase migration repair "$version" --status reverted --yes --remote="$SUPABASE_DB_URL"
+          done
+
+          for version in \
+            20261209000000 \
+            20261209000001 \
+            20261209000002 \
+            20261211000000 \
+            20261212000000 \
+            20261212194925 \
+            20261212210000 \
+            20261213024501
+          do
+            supabase migration repair "$version" --status applied --yes --remote="$SUPABASE_DB_URL"
+          done
+
+      - name: Verify resulting migration history
+        if: always() && (inputs.mode == 'inspect' || inputs.mode == 'repair_history')
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase migration list --remote="$SUPABASE_DB_URL"

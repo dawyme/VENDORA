@@ -18,7 +18,19 @@ export default async function Dashboard() {
     client.from('supplier_sync_runs').select('id,operation,status,started_at').order('started_at', { ascending: false }).limit(5),
     client.rpc('merchant_plan_summary'),
   ]);
-  if (storesResult.error || productsResult.error || archivedProductsResult.error || ordersResult.error || connectionsResult.error || inventoryResult.error || syncResult.error) throw new Error('Unable to load your business overview.');
+  const overviewFailures = ([
+    ['stores', storesResult.error],
+    ['merchant_products', productsResult.error],
+    ['merchant_products (archived)', archivedProductsResult.error],
+    ['orders', ordersResult.error],
+    ['supplier_connections', connectionsResult.error],
+    ['supplier_inventory', inventoryResult.error],
+    ['supplier_sync_runs', syncResult.error],
+  ] as const).filter(([, error]) => error);
+  if (overviewFailures.length) {
+    console.error('Dashboard overview query failed', overviewFailures.map(([source, error]) => ({ source, code: error?.code, message: error?.message })));
+    throw new Error('Unable to load your business overview.');
+  }
   const planRpcMissing = Boolean(planResult.error && isMissingRpc(planResult.error, 'merchant_plan_summary'));
   if (planResult.error && !planRpcMissing) throw new Error('Unable to load your plan summary.');
   const rawPlanSummary = planResult.data as { organization_id: string; plan: { name: string; monthly_price_minor: number }; limits: { stores?: number }; usage: { stores: number } } | null;

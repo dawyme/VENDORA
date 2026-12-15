@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { supabase } from '@/lib/supabase/server';
 import type { PublicStore, StorefrontProduct } from '@/lib/stores/Storefront';
 import { formatMoney } from '@/lib/commerce/format';
+import { AddToCart, type BuyableVariant } from './AddToCart';
 
 const AVAILABILITY_LABEL = {
   in_stock: 'In stock',
@@ -13,15 +14,18 @@ const AVAILABILITY_LABEL = {
   out_of_stock: 'Out of stock',
 } as const;
 
-async function loadData(slug: string, productSlug: string): Promise<{ store: PublicStore; product: StorefrontProduct } | null> {
+async function loadData(slug: string, productSlug: string): Promise<{ store: PublicStore; product: StorefrontProduct; variants: BuyableVariant[] } | null> {
   const client = await supabase({ readOnly: true });
-  const [storeResult, productResult] = await Promise.all([
+  const [storeResult, productResult, catalogResult] = await Promise.all([
     client.rpc('get_published_store', { p_slug: slug }),
     client.rpc('get_published_store_product', { p_store_slug: slug, p_product_slug: productSlug }),
+    client.rpc('get_published_checkout_catalog', { p_store_slug: slug }),
   ]);
   if (storeResult.error || !storeResult.data || typeof storeResult.data !== 'object') return null;
   if (productResult.error || !productResult.data || typeof productResult.data !== 'object') return null;
-  return { store: storeResult.data as PublicStore, product: productResult.data as StorefrontProduct };
+  const catalog = Array.isArray(catalogResult.data) ? catalogResult.data as Array<{ product_slug: string; variants: BuyableVariant[] }> : [];
+  const variants = catalog.find((entry) => entry.product_slug === productSlug)?.variants ?? [];
+  return { store: storeResult.data as PublicStore, product: productResult.data as StorefrontProduct, variants };
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string; productSlug: string }> }): Promise<Metadata> {
@@ -40,7 +44,7 @@ export default async function PublicProductPage({ params }: { params: Promise<{ 
   const data = await loadData(slug, productSlug);
   if (!data) notFound();
 
-  const { store, product } = data;
+  const { store, product, variants } = data;
   const style = { '--store-primary': store.primary_color, '--store-accent': store.accent_color } as CSSProperties;
   const primary = product.images?.find((img) => img.is_primary) ?? product.images?.[0];
 
@@ -53,6 +57,7 @@ export default async function PublicProductPage({ params }: { params: Promise<{ 
         </Link>
         <nav aria-label="Store navigation">
           <Link href={`/s/${store.slug}#featured`}>← Back to collection</Link>
+          <Link href={`/s/${store.slug}/checkout`}>Checkout ↗</Link>
         </nav>
       </header>
       <main className="shop-product-detail">
@@ -104,10 +109,7 @@ export default async function PublicProductPage({ params }: { params: Promise<{ 
             })}
           </div>
 
-          <div className="shop-checkout-notice">
-            <strong>Online checkout is not open yet.</strong>
-            <p>No payments are collected through this storefront during Phase 3.</p>
-          </div>
+          <AddToCart storeSlug={store.slug} variants={variants} />
         </div>
       </main>
       <footer className="shop-footer">

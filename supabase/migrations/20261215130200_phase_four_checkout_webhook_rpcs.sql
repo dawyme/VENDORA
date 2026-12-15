@@ -378,6 +378,7 @@ begin
     'payment_status', order_row.payment_status,
     'provider_code', cs.provider_code,
     'expires_at', cs.expires_at,
+    'is_expired', cs.expires_at <= now(),
     'created_at', cs.created_at
   );
 end;

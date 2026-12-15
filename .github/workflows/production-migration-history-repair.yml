@@ -63,7 +63,7 @@ jobs:
           echo "Target project and IPv4 pooler configured. Secret values are not displayed."
 
       - name: Inspect remote migration history
-        if: inputs.mode == 'inspect' || inputs.mode == 'repair_history'
+        if: inputs.mode == 'inspect' || inputs.mode == 'repair_history' || inputs.mode == 'align_free_starter'
         shell: bash
         run: |
           set -euo pipefail
@@ -131,7 +131,7 @@ jobs:
           supabase migration repair "20261213060000" --status applied --yes --remote="$SUPABASE_DB_URL"
 
       - name: Verify resulting migration history
-        if: always() && (inputs.mode == 'inspect' || inputs.mode == 'repair_history')
+        if: always() && (inputs.mode == 'inspect' || inputs.mode == 'repair_history' || inputs.mode == 'align_free_starter')
         shell: bash
         run: |
           set -euo pipefail

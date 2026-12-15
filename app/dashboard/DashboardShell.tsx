@@ -10,8 +10,11 @@ type Item = { label: string; href?: string; icon: IconName; available?: boolean;
 const groups: Array<{ title: string; items: Item[] }> = [
   { title: 'COMMERCE', items: [
     { label: 'Overview', href: '/dashboard', icon: 'overview', available: true },
-    { label: 'Products', icon: 'products', note: 'Coming soon' }, { label: 'Collections', icon: 'collections', note: 'Coming soon' },
-    { label: 'Orders', icon: 'orders', note: 'Coming soon' }, { label: 'Customers', icon: 'customers', note: 'Coming soon' }, { label: 'Inventory', icon: 'inventory', note: 'Coming soon' },
+    { label: 'Products', href: '/dashboard/products', icon: 'products', available: true },
+    { label: 'Collections', icon: 'collections', note: 'Coming soon' },
+    { label: 'Orders', href: '/dashboard/orders', icon: 'orders', available: true },
+    { label: 'Customers', href: '/dashboard/customers', icon: 'customers', available: true },
+    { label: 'Inventory', href: '/dashboard/inventory', icon: 'inventory', available: true },
   ] },
   { title: 'STORE', items: [
     { label: 'Store builder', href: '/dashboard/stores', icon: 'store', available: true },

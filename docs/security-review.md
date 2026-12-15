@@ -18,7 +18,19 @@ Migration 500 explicitly targets DEV/Preview. Its return-type casts are needed w
 
 At the time of the prior 2026-12-12 note, no Production project ref or schema was accessible. That statement is superseded by the read-only Production review below. No Production migration or role/data change was performed.
 
-## VENDORA-PROD migration review (read-only, 2026-12-13)
+## Phase 3 Merchant Commerce security controls (2026-12-15, local-only verification)
+
+Read-only connector audit on 2026-12-15 confirmed `VENDORA-PROD` (`jysnbjspxsjherpnqsoz`) now records all 13 pre-Phase-3 migrations (superseding the 2026-12-13 observation below that 300/400/500/600 were absent); `VENDORA-DEV` (`iuqucirynsvrbhnxzhyi`) was not connected. No Production data, schema, or role was modified.
+
+Phase 3 enforces:
+- **Zero service-role key** in browser or route handlers. Authenticated uploads and downloads use user-scoped SSR Supabase clients under RLS; public published-image delivery uses an anon-key client with `get_published_product_image_ref` and `is_published_product_image_path` RLS on `storage.objects`.
+- **Role & PII segregation at PostgreSQL RLS level**: `owner`/`admin` manage commerce records and read `customers`, `order_customer_snapshots`, and `commerce_audit_logs`. `staff` has read-only access to products, variants, inventory, and PII-free orders/items/status history, and is blocked by RLS from reading customer email, phone, shipping addresses, or private notes.
+- **Unpublished asset isolation**: `get_published_store_products`, `get_published_store_product`, `get_published_product_image_ref`, and `is_published_product_image_path` return data **only** when the product is `published`, the store is `published`, and the organization is not `suspended`.
+- **Private image upload hardening**: private `product-images` bucket (`public = false`, 5 MB max, JPEG/PNG/WebP only, SVG/HTML/XML rejected), magic-byte validation on actual uploaded bytes, org-scoped `{org_id}/{product_id}/{uuid}.{ext}` paths, storage quota check inside `attach_product_image`, blob cleanup on RPC failure, and `X-Content-Type-Options: nosniff` + `Content-Security-Policy: default-src 'none'` response headers.
+- **Transactional quotas & concurrency**: `commerce_organization_plan_limit` locks `organizations FOR UPDATE` and fails closed; `create_order` locks `product_variants FOR UPDATE` and `merchant_products FOR SHARE` in deterministic UUID order to prevent overselling and deadlocks; idempotency keys deduplicate retried submissions. Orders enforce `payment_status = 'unpaid'` at the database constraint level.
+- **Pre-merge verification gate**: live hosted DEV/Preview migration execution and real Supabase Storage RLS upload/download testing remain unverified in this local-only session and must pass before merging to `main`.
+
+## VENDORA-PROD migration review (read-only, 2026-12-13 — superseded for ledger count)
 
 VENDORA-PROD (`jysnbjspxsjherpnqsoz`) is active/healthy. Its ledger has eight entries through `20261212220000_platform_admin_console` (connector version `20261213031740`); migrations 300, 400 and 500 are absent. Base platform-admin tables and RPCs exist, while domains/feature-flag tables and the product-directory readiness RPC do not.
 

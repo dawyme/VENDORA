@@ -55,14 +55,18 @@ jobs:
             exit 1
           fi
           supabase --version
-          echo "Target project ref validated. Secret values are not displayed."
+          # Build the IPv4-compatible Supavisor transaction-pool URL without exposing the password.
+          SUPABASE_DB_URL="$(python3 -c 'import os, urllib.parse; p=urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""); print("postgresql://postgres.jysnbjspxsjherpnqsoz:" + p + "@aws-0-us-east-2.pooler.supabase.com:6543/postgres?sslmode=require")')"
+          echo "::add-mask::$SUPABASE_DB_URL"
+          echo "SUPABASE_DB_URL=$SUPABASE_DB_URL" >> "$GITHUB_ENV"
+          echo "Target project and IPv4 pooler configured. Secret values are not displayed."
 
       - name: Inspect remote migration history
         if: inputs.mode == 'inspect' || inputs.mode == 'repair_history'
         shell: bash
         run: |
           set -euo pipefail
-          supabase migration list --remote="$PROJECT_REF"
+          supabase migration list --remote="$SUPABASE_DB_URL"
 
       - name: Require explicit repair confirmation
         if: inputs.mode == 'repair_history'
@@ -114,4 +118,4 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          supabase migration list --remote="$PROJECT_REF"
+          supabase migration list --remote="$SUPABASE_DB_URL"

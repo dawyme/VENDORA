@@ -4,15 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "inspect = read-only; repair_history = reconcile the eight known legacy versions"
+        description: "inspect = read-only; repair_history = reconcile legacy history; align_free_starter = correct the Starter migration version"
         required: true
         type: choice
         options:
           - inspect
           - repair_history
+          - align_free_starter
         default: inspect
       confirmation:
-        description: 'For repair_history, enter exactly REPAIR VENDORA PRODUCTION HISTORY'
+        description: 'For repair_history enter REPAIR VENDORA PRODUCTION HISTORY; for align_free_starter enter ALIGN VENDORA FREE STARTER HISTORY'
         required: false
         type: string
 
@@ -112,6 +113,22 @@ jobs:
           do
             supabase migration repair "$version" --status applied --yes --remote="$SUPABASE_DB_URL"
           done
+
+
+      - name: Align Free Starter migration history only
+        if: inputs.mode == 'align_free_starter'
+        shell: bash
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIRMATION" != "ALIGN VENDORA FREE STARTER HISTORY" ]]; then
+            echo "::error::Exact confirmation phrase was not supplied; no history changes made."
+            exit 1
+          fi
+          # Metadata-only repair: the migration SQL has already succeeded and is not rerun.
+          supabase migration repair "20261215014447" --status reverted --yes --remote="$SUPABASE_DB_URL"
+          supabase migration repair "20261213060000" --status applied --yes --remote="$SUPABASE_DB_URL"
 
       - name: Verify resulting migration history
         if: always() && (inputs.mode == 'inspect' || inputs.mode == 'repair_history')

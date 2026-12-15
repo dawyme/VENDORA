@@ -162,29 +162,22 @@ export async function simulateSandboxPaymentAction(form: FormData) {
 
   try {
     const service = paymentServiceClient();
-    const { data: checkout, error: checkoutError } = await service
-      .from('checkout_sessions')
-      .select('id, status, provider_code, total_minor, currency')
-      .eq('public_token_hash', sha256Hex(token))
-      .maybeSingle();
-    if (checkoutError || !checkout || checkout.provider_code !== 'sandbox') {
-      redirect(`/checkout/${token}?message=${encodeURIComponent('Sandbox checkout not found.')}`);
-    }
-    const { data: paymentSession, error: sessionError } = await service
-      .from('payment_sessions')
-      .select('id, provider_session_id, amount_minor, currency, status')
-      .eq('checkout_session_id', checkout.id)
-      .eq('provider_code', 'sandbox')
-      .in('status', ['created', 'pending', 'succeeded'])
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (sessionError || !paymentSession || !paymentSession.provider_session_id) {
+    const { data: context, error: contextError } = await service.rpc('get_sandbox_payment_context', {
+      p_public_token_hash: sha256Hex(token),
+    });
+    if (contextError || !context || typeof context !== 'object') {
       redirect(`/checkout/${token}/sandbox?message=${encodeURIComponent('Start the sandbox payment first.')}`);
     }
+    const paymentSession = context as {
+      payment_session_id: string;
+      provider_session_id: string;
+      amount_minor: number;
+      currency: string;
+      status: string;
+    };
 
     const signed = buildSandboxPaymentEvent({
-      paymentSessionId: paymentSession.id,
+      paymentSessionId: paymentSession.payment_session_id,
       providerSessionId: paymentSession.provider_session_id,
       amountMinor: paymentSession.amount_minor,
       currency: paymentSession.currency,

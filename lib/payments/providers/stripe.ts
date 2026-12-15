@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { canonicalSiteOrigin, getStripeSecretKey, getStripeWebhookSecret } from '../config';
+import { canonicalPaymentOrigin, getStripeSecretKey, getStripeWebhookSecret } from '../config';
 import { verifySignedWebhook } from '../signature.mjs';
 import type { CreatedPaymentSession, PaymentProviderAdapter, PaymentSessionRequest, RefundRequest, VerifiedWebhookEvent } from '../types';
 
@@ -38,7 +38,7 @@ export const stripeProvider: PaymentProviderAdapter = {
 
   async createSession(request: PaymentSessionRequest): Promise<CreatedPaymentSession> {
     const secret = getStripeSecretKey();
-    const origin = canonicalSiteOrigin();
+    const origin = canonicalPaymentOrigin();
     if (!secret) throw new Error('Stripe is not configured.');
     if (!origin) throw new Error('A canonical site origin is required for payment redirects.');
     if (!Number.isSafeInteger(request.amountMinor) || request.amountMinor <= 0) throw new Error('Invalid payment amount.');

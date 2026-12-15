@@ -56,6 +56,9 @@ returns trigger
 language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'INSERT' then
+    -- Phase 3's create_order RPC still writes the historical provider label.
+    -- Canonicalize it without weakening the paid-state invariant.
+    if new.payment_provider = 'not_configured' then new.payment_provider := 'none'; end if;
     if new.payment_status <> 'unpaid' or new.payment_verified_at is not null then
       raise exception using errcode = '42501',
         message = 'New orders must start unpaid; only verified provider confirmation can mark an order paid';
@@ -65,6 +68,7 @@ begin
 
   if new.payment_status = 'paid' and old.payment_status <> 'paid' then
     if coalesce(current_setting('vendora.payment_webhook_verified', true), '') <> 'on'
+      or coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role'
       or new.payment_verified_at is null
       or new.payment_provider in ('none', 'not_configured') then
       raise exception using errcode = '42501',

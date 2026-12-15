@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { canonicalSiteOrigin, getSandboxWebhookSecret } from '../config';
+import { canonicalPaymentOrigin, getSandboxWebhookSecret } from '../config';
 import { buildSignedHeader, verifySignedWebhook } from '../signature.mjs';
 import type { CreatedPaymentSession, PaymentProviderAdapter, PaymentSessionRequest, RefundRequest, VerifiedWebhookEvent } from '../types';
 
@@ -103,7 +103,7 @@ export const sandboxProvider: PaymentProviderAdapter = {
   },
 
   async createSession(request: PaymentSessionRequest): Promise<CreatedPaymentSession> {
-    const origin = canonicalSiteOrigin();
+    const origin = canonicalPaymentOrigin();
     if (!origin) throw new Error('A canonical site origin is required for payment redirects.');
     if (!getSandboxWebhookSecret()) throw new Error('The sandbox payment simulator is not configured.');
     const providerSessionId = `cs_sbx_${randomUUID()}`;

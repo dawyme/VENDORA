@@ -417,8 +417,8 @@ begin
     raise exception 'Shipping method not found in this store';
   end if;
 
-  select coalesce(max(shipment_number), 0) + 1 into shipment_number from public.fulfilments
-  where organization_id = p_organization_id and order_id = p_order_id;
+  select coalesce(max(f.shipment_number), 0) + 1 into shipment_number from public.fulfilments f
+  where f.organization_id = p_organization_id and f.order_id = p_order_id;
 
   insert into public.fulfilments (
     organization_id, order_id, shipment_number, status, shipping_method_id, carrier,
@@ -798,7 +798,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   caller uuid := auth.uid();
   clean_reason text := trim(coalesce(p_reason, ''));
-  run_id uuid;
+  v_run_id uuid;
   finding_count integer;
   run_status text;
 begin
@@ -808,10 +808,10 @@ begin
   end if;
   insert into public.reconciliation_runs (actor_user_id, reason, status, summary)
   values (caller, clean_reason, 'matched', '{}'::jsonb)
-  returning id into run_id;
+  returning id into v_run_id;
 
   insert into public.reconciliation_findings (run_id, organization_id, finding_type, severity, entity_id, detail)
-  select run_id, o.organization_id, 'paid_order_without_transaction', 'critical', o.id,
+  select v_run_id, o.organization_id, 'paid_order_without_transaction', 'critical', o.id,
     jsonb_build_object('order_number', o.order_number, 'payment_status', o.payment_status)
   from public.orders o
   where o.payment_status in ('paid', 'partially_refunded', 'refunded')
@@ -821,7 +821,7 @@ begin
     );
 
   insert into public.reconciliation_findings (run_id, organization_id, finding_type, severity, entity_id, detail)
-  select run_id, t.organization_id, 'transaction_without_processed_webhook', 'critical', t.id,
+  select v_run_id, t.organization_id, 'transaction_without_processed_webhook', 'critical', t.id,
     jsonb_build_object('provider_reference', t.provider_reference, 'amount_minor', t.amount_minor)
   from public.payment_transactions t
   where t.transaction_type = 'payment' and t.status = 'succeeded'
@@ -831,7 +831,7 @@ begin
     );
 
   insert into public.reconciliation_findings (run_id, organization_id, finding_type, severity, entity_id, detail)
-  select run_id, o.organization_id, 'amount_mismatch', 'warning', o.id,
+  select v_run_id, o.organization_id, 'amount_mismatch', 'warning', o.id,
     jsonb_build_object('order_total_minor', o.total_minor, 'captured_minor', sums.captured)
   from public.orders o
   join (
@@ -841,7 +841,8 @@ begin
   where sums.captured <> o.total_minor;
 
   insert into public.reconciliation_findings (run_id, organization_id, finding_type, severity, entity_id, detail)
-  select run_id, t.organization_id, 'duplicate_provider_reference', 'critical', min(t.id),
+  select v_run_id, t.organization_id, 'duplicate_provider_reference', 'critical',
+    (array_agg(t.id order by t.created_at, t.id))[1],
     jsonb_build_object('provider_code', t.provider_code, 'provider_reference', t.provider_reference, 'count', count(*))
   from public.payment_transactions t
   where t.status = 'succeeded' and t.provider_reference is not null
@@ -849,7 +850,7 @@ begin
   having count(*) > 1;
 
   insert into public.reconciliation_findings (run_id, organization_id, finding_type, severity, entity_id, detail)
-  select run_id, ps.organization_id, 'orphaned_payment_session', 'warning', ps.id,
+  select v_run_id, ps.organization_id, 'orphaned_payment_session', 'warning', ps.id,
     jsonb_build_object('provider_code', ps.provider_code, 'status', ps.status, 'created_at', ps.created_at)
   from public.payment_sessions ps
   where ps.status in ('created', 'pending') and ps.created_at < now() - interval '1 hour'
@@ -857,7 +858,7 @@ begin
       select 1 from public.payment_webhook_events e where e.payment_session_id = ps.id
     );
 
-  select count(*) into finding_count from public.reconciliation_findings where run_id = run_id;
+  select count(*) into finding_count from public.reconciliation_findings f where f.run_id = v_run_id;
   run_status := case when finding_count > 0 then 'findings' else 'matched' end;
   update public.reconciliation_runs
   set status = run_status,
@@ -867,13 +868,13 @@ begin
         'transactions', (select count(*) from public.payment_transactions),
         'webhook_events', (select count(*) from public.payment_webhook_events)
       )
-  where id = run_id;
+  where id = v_run_id;
 
   insert into public.platform_audit_logs (actor_user_id, action, target_type, target_id, metadata)
-  values (caller, 'reconciliation.run', 'system', run_id::text,
+  values (caller, 'reconciliation.run', 'system', v_run_id::text,
     jsonb_build_object('reason', clean_reason, 'status', run_status, 'findings', finding_count));
 
-  return jsonb_build_object('run_id', run_id, 'status', run_status, 'findings', finding_count);
+  return jsonb_build_object('run_id', v_run_id, 'status', run_status, 'findings', finding_count);
 end;
 $$;
 revoke all on function public.platform_run_reconciliation(text) from public, anon;

@@ -468,6 +468,9 @@ declare
 begin
   select * into ps from public.payment_sessions where id = p_payment_session_id for update;
   if not found then raise exception 'Payment session not found'; end if;
+  if ps.status = 'succeeded' then
+    return jsonb_build_object('payment_session_id', ps.id, 'status', ps.status, 'unchanged', true);
+  end if;
   if char_length(trim(coalesce(p_provider_session_id, ''))) not between 1 and 255 then
     raise exception 'A valid provider session reference is required';
   end if;
@@ -599,7 +602,10 @@ begin
     return jsonb_build_object('processed', false, 'duplicate', true);
   end if;
 
+  -- Both markers are set inside the service_role-only, signature-verified RPC.
+  -- The order guard requires them before any transition into the paid state.
   perform set_config('vendora.payment_webhook_verified', 'on', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
 
   -- Success events -------------------------------------------------------
   if p_event_type in ('checkout.session.completed', 'payment_intent.succeeded', 'sandbox.payment.succeeded') then
@@ -611,6 +617,15 @@ begin
         or (payment_intent is not null and provider_payment_intent_id = payment_intent)
       )
     order by created_at desc limit 1 for update;
+
+    if found and ps.status = 'succeeded' then
+      update public.payment_webhook_events
+      set processing_status = 'ignored', error_code = 'duplicate_payment_session', processed_at = now()
+      where id = event_row_id;
+      insert into public.payment_webhook_deliveries (provider_code, webhook_event_id, provider_event_id, outcome, reason, payload_hash)
+      values (p_provider_code, event_row_id, trim(p_provider_event_id), 'duplicate', 'Payment session already succeeded', p_payload_hash);
+      return jsonb_build_object('processed', false, 'duplicate', true);
+    end if;
 
     if not found then
       update public.payment_webhook_events
@@ -742,7 +757,8 @@ begin
       or (refund_ref is not null and provider_refund_id = refund_ref)
     )
     order by created_at desc limit 1 for update;
-    if found and refund_row.status <> 'succeeded' then
+    if found and refund_row.status = 'pending'
+      and amount = refund_row.amount_minor and event_currency = refund_row.currency then
       update public.refunds
       set status = 'succeeded', provider_refund_id = coalesce(provider_refund_id, refund_ref), updated_at = now()
       where id = refund_row.id;
@@ -817,3 +833,32 @@ end;
 $$;
 revoke all on function public.attach_refund_provider_reference(uuid, text) from public, anon, authenticated;
 grant execute on function public.attach_refund_provider_reference(uuid, text) to service_role;
+
+-- Narrow server-only projection used by the DEV/Preview sandbox simulator.
+-- Returns no buyer PII, no tenant IDs and no token material.
+create function public.get_sandbox_payment_context(p_public_token_hash text)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  cs public.checkout_sessions%rowtype;
+  ps public.payment_sessions%rowtype;
+begin
+  if p_public_token_hash !~ '^[0-9a-f]{64}$' then return null; end if;
+  select * into cs from public.checkout_sessions where public_token_hash = p_public_token_hash;
+  if not found or cs.provider_code <> 'sandbox' then return null; end if;
+  select * into ps from public.payment_sessions
+  where checkout_session_id = cs.id and provider_code = 'sandbox'
+    and status in ('created', 'pending', 'succeeded')
+  order by created_at desc limit 1;
+  if not found or ps.provider_session_id is null then return null; end if;
+  return jsonb_build_object(
+    'payment_session_id', ps.id,
+    'provider_session_id', ps.provider_session_id,
+    'amount_minor', ps.amount_minor,
+    'currency', ps.currency,
+    'status', ps.status
+  );
+end;
+$$;
+revoke all on function public.get_sandbox_payment_context(text) from public, anon, authenticated;
+grant execute on function public.get_sandbox_payment_context(text) to service_role;

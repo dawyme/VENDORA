@@ -36,3 +36,15 @@ export function canonicalSiteOrigin(): string | null {
     return null;
   }
 }
+
+/**
+ * Preview deployments have their own HTTPS host. Prefer that host for provider
+ * redirects so a Preview payment flow never bounces to the Production domain.
+ */
+export function canonicalPaymentOrigin(): string | null {
+  const previewHost = process.env.VERCEL_URL?.trim();
+  if (previewHost && !isProductionEnvironment() && /^[a-z0-9.-]+(:\d+)?$/i.test(previewHost)) {
+    return `https://${previewHost}`;
+  }
+  return canonicalSiteOrigin();
+}

@@ -3,9 +3,9 @@ import { notFound } from 'next/navigation';
 
 const capabilityInfo: Record<string, { title: string; status: string; detail: string }> = {
   marketplace: { title: 'Marketplace', status: 'NOT IMPLEMENTED', detail: 'There is no multi-vendor marketplace, seller moderation, vendor-order allocation or marketplace transaction model in this deployment.' },
-  products: { title: 'Products', status: 'READ-ONLY DIRECTORY', detail: 'Merchant product records exist and are visible in the Products directory. This console provides search, filters, pagination and record details only; product creation, editing, inventory and publishing workflows are not implemented.' },
-  orders: { title: 'Orders', status: 'NOT IMPLEMENTED', detail: 'No customer checkout, order, fulfillment or order-item schema is installed. No orders can be reviewed or submitted here.' },
-  customers: { title: 'Customers', status: 'NOT IMPLEMENTED', detail: 'No storefront customer or CRM record model is installed. Auth accounts are not assumed to be store customers.' },
+  products: { title: 'Products', status: 'ADMIN READ-ONLY DIRECTORY', detail: 'Merchants manage products, options, variants, private images, and inventory in the merchant workspace. This platform console remains a read-only directory with search, filters, pagination, and record details.' },
+  orders: { title: 'Orders', status: 'MERCHANT RECORDS ONLY', detail: 'Phase 3 introduces organization-scoped unpaid order records with immutable line-item snapshots, idempotency protection, and status history inside the merchant workspace. Live checkout, payment capture, refunds, and platform-wide order administration are not implemented.' },
+  customers: { title: 'Customers', status: 'MERCHANT OWNER/ADMIN ONLY', detail: 'Phase 3 introduces organization-scoped customer records accessible exclusively to each merchant organization’s owner and admin roles under PostgreSQL RLS. Staff accounts and this platform console do not browse customer PII.' },
   payments: { title: 'Payments', status: 'NOT CONNECTED', detail: 'No payment provider or payment-intent workflow is configured. No payment can be initiated or verified from this console.' },
   transactions: { title: 'Transactions', status: 'NOT IMPLEMENTED', detail: 'There is no append-only payment transaction ledger or reconciliation model available.' },
   commissions: { title: 'Commissions', status: 'NOT IMPLEMENTED', detail: 'No marketplace commission rules or ledger entries exist, so amounts are not calculated or estimated.' },

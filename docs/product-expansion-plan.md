@@ -65,6 +65,13 @@ This plan is based on the checked-out PR #4 branch, its migrations/tests, and re
 3. Add proposed actions as drafts with explicit human approval and audit before any execution.
 4. Do not expose refund, pricing, publish, campaign, supplier or payout tools until the related secure workflows exist.
 
+## Phase 3 Merchant Commerce update (2026-12-15)
+
+Phase 3 implements the core merchant commerce foundation additively on `main` (`7a62c34`):
+- **Completed in this branch (local tests only; hosted DEV/Preview gate pending)**: Products & Variants CRUD/publish/archive, private `product-images` Storage pipeline (JPEG/PNG/WebP, 5 MB, no SVG, magic-byte validation), atomic Inventory ledger with row-level locks, owner/admin-only Customers (staff denied PII at DB RLS level), unpaid Orders with immutable snapshots/idempotency/status history, curated published-only storefront catalog & product detail pages, and transactional Starter plan enforcement (`50` non-archived products, `100` UTC monthly orders, `512 MB` storage, `1` store).
+- **Updated Production ledger note (2026-12-15 read-only check)**: `VENDORA-PROD` (`jysnbjspxsjherpnqsoz`) now records all 13 pre-Phase-3 migrations (superseding the 2026-12-13 note below). Phase 3 migrations are **not** applied to Production.
+- **Still excluded / future phases**: Live checkout & payment capture, refunds/payouts, supplier order submission, automatic supplier sync, live shipping integrations, marketplace vendor commissions, team invitations, and DNS/SSL domain verification.
+
 ## Current tranche delivered in PR #4
 
 The current additive tranche reconciles the platform migration filename to the exact SQL/version already recorded in VENDORA-DEV; protects the designated `SUPER_ADMIN` against role changes and blocks additional super-admin grants through the console; adds audited domain request/block states and public TXT challenges without DNS/provider side effects; and adds platform feature definitions, tenant overrides and a tenant-scoped evaluation RPC. Product routes clearly state that feature-gate enforcement is not yet wired. The follow-up command-centre patch adds graceful authorization/overview failure states, navigation for supported and explicitly unavailable platform areas, and a read-only, RLS-gated merchant product directory with search/filter/pagination/details. DEV has the domain, product-read and RPC-fix migrations. Production has none of these later migrations, zero platform-admin rows, and one membership for the designated account. Keep Production administrator bootstrap separate from these migrations; the two-RPC-only Production candidate is not approved or applied. No Production migration, integration activation, payment action or user-membership change was made.

@@ -18,7 +18,24 @@ export default async function Dashboard() {
     client.from('supplier_sync_runs').select('id,operation,status,started_at').order('started_at', { ascending: false }).limit(5),
     client.rpc('merchant_plan_summary'),
   ]);
-  if (storesResult.error || productsResult.error || archivedProductsResult.error || ordersResult.error || connectionsResult.error || inventoryResult.error || syncResult.error) throw new Error('Unable to load your business overview.');
+  const overviewFailures = ([
+    ['stores', storesResult.error],
+    ['merchant_products', productsResult.error],
+    ['merchant_products (archived)', archivedProductsResult.error],
+    ['orders', ordersResult.error],
+    ['supplier_connections', connectionsResult.error],
+    ['supplier_inventory', inventoryResult.error],
+    ['supplier_sync_runs', syncResult.error],
+  ] as const).filter(([, error]) => error);
+  if (overviewFailures.length) {
+    console.error('Dashboard overview query failed', overviewFailures.map(([source, error]) => ({ source, code: error?.code, message: error?.message })));
+  }
+  const storesFailed = Boolean(storesResult.error);
+  const productsFailed = Boolean(productsResult.error || archivedProductsResult.error);
+  const ordersFailed = Boolean(ordersResult.error);
+  const supplierFailed = Boolean(connectionsResult.error || inventoryResult.error);
+  const degraded = overviewFailures.length > 0;
+  const figure = (failed: boolean, value: number | string) => (failed ? '—' : value);
   const planRpcMissing = Boolean(planResult.error && isMissingRpc(planResult.error, 'merchant_plan_summary'));
   if (planResult.error && !planRpcMissing) throw new Error('Unable to load your plan summary.');
   const rawPlanSummary = planResult.data as { organization_id: string; plan: { name: string; monthly_price_minor: number }; limits: { stores?: number }; usage: { stores: number } } | null;
@@ -50,11 +67,13 @@ export default async function Dashboard() {
       <div className="launch-checklist"><Link href="/dashboard/stores" className={`checklist-item ${stores.length ? 'done' : ''}`}><span className="check-indicator">{stores.length ? '✓' : '01'}</span><span><strong>Create your storefront</strong><small>{stores.length ? `${stores.length} store${stores.length === 1 ? '' : 's'} in your workspace` : 'Choose a name, theme and brand colors'}</small></span><span className="check-arrow">↗</span></Link><Link href={firstStore ? `/dashboard/stores/${firstStore.id}` : '/dashboard/stores'} className={`checklist-item ${publishedCount ? 'done' : ''}`}><span className="check-indicator">{publishedCount ? '✓' : '02'}</span><span><strong>{publishedCount ? 'Your store is published' : 'Preview, then publish'}</strong><small>{publishedCount ? `${publishedCount} storefront${publishedCount === 1 ? '' : 's'} live` : 'Go live when you’re ready'}</small></span><span className="check-arrow">↗</span></Link></div>
     </section>
 
+    {degraded ? <p className="catalog-note" role="status">Some figures could not be loaded and show “—”. Reload to try again.</p> : null}
+
     <section className="overview-metrics" aria-label="Business summary">
-      <article className="overview-metric"><span className="metric-icon icon-store">▧</span><div><small>LIVE STORES</small><strong>{publishedCount}<span> / {stores.length}</span></strong><p>{stores.length ? 'Independent storefronts' : 'Your first launch begins here'}</p></div><Link aria-label="Manage stores" href="/dashboard/stores">↗</Link></article>
-      <article className="overview-metric"><span className="metric-icon icon-products">◇</span><div><small>PRODUCTS</small><strong>{productsResult.count ?? 0}</strong><p>{archivedProductsResult.count ? `${archivedProductsResult.count} archived separately` : 'Active & draft catalog items'}</p></div><Link aria-label="Manage products" href="/dashboard/products">↗</Link></article>
-      <article className="overview-metric"><span className="metric-icon icon-supplier">↗</span><div><small>SUPPLIER NETWORK</small><strong>{connectionsResult.data?.filter((connection) => connection.status === 'connected' && connection.enabled).length ?? 0}</strong><p>{inventoryResult.count ?? 0} supplier inventory variants synced</p></div><Link aria-label="Manage suppliers" href="/dashboard/suppliers">↗</Link></article>
-      <article className="overview-metric"><span className="metric-icon icon-sales">▤</span><div><small>ORDERS</small><strong>{ordersResult.count ?? 0}</strong><p>Unpaid order records · no live checkout</p></div><Link aria-label="Manage orders" href="/dashboard/orders">↗</Link></article>
+      <article className="overview-metric"><span className="metric-icon icon-store">▧</span><div><small>LIVE STORES</small><strong>{storesFailed ? '—' : <>{publishedCount}<span> / {stores.length}</span></>}</strong><p>{stores.length ? 'Independent storefronts' : 'Your first launch begins here'}</p></div><Link aria-label="Manage stores" href="/dashboard/stores">↗</Link></article>
+      <article className="overview-metric"><span className="metric-icon icon-products">◇</span><div><small>PRODUCTS</small><strong>{figure(productsFailed, productsResult.count ?? 0)}</strong><p>{productsFailed ? 'Unavailable right now' : archivedProductsResult.count ? `${archivedProductsResult.count} archived separately` : 'Active & draft catalog items'}</p></div><Link aria-label="Manage products" href="/dashboard/products">↗</Link></article>
+      <article className="overview-metric"><span className="metric-icon icon-supplier">↗</span><div><small>SUPPLIER NETWORK</small><strong>{figure(supplierFailed, connectionsResult.data?.filter((connection) => connection.status === 'connected' && connection.enabled).length ?? 0)}</strong><p>{supplierFailed ? 'Unavailable right now' : `${inventoryResult.count ?? 0} supplier inventory variants synced`}</p></div><Link aria-label="Manage suppliers" href="/dashboard/suppliers">↗</Link></article>
+      <article className="overview-metric"><span className="metric-icon icon-sales">▤</span><div><small>ORDERS</small><strong>{figure(ordersFailed, ordersResult.count ?? 0)}</strong><p>Unpaid order records · no live checkout</p></div><Link aria-label="Manage orders" href="/dashboard/orders">↗</Link></article>
     </section>
 
     <div className="overview-panels">
@@ -64,7 +83,7 @@ export default async function Dashboard() {
 
       <section className="surface-card activity-card" aria-labelledby="activity-title"><div className="surface-heading"><div><span className="eyebrow-label">WORKSPACE LOG</span><h2 id="activity-title">Recent activity</h2></div><span className="activity-count">{activities.length} recent</span></div>{activities.length ? <ul className="activity-list">{activities.map((activity) => <li key={activity.key}><span className={`activity-marker ${activity.kind}`} /> <span className="activity-copy"><strong>{activity.title}</strong><small>{activity.detail}</small></span><time dateTime={activity.at}>{new Date(activity.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></li>)}</ul> : <div className="activity-empty-compact"><span className="activity-empty-icon">◷</span><p>Store setup and supplier sync events will appear here as they happen.</p></div>}</section>
 
-      <section className="surface-card catalog-card" aria-labelledby="catalog-title"><div className="surface-heading"><div><span className="eyebrow-label">CATALOG & OPERATIONS</span><h2 id="catalog-title">Your business foundations</h2></div></div><div className="foundation-row"><span className="foundation-glyph">◇</span><div><strong>Product catalog</strong><small>{productsResult.count ?? 0} active/draft · {archivedProductsResult.count ?? 0} archived</small></div><Link href="/dashboard/products" className="foundation-link">Manage ↗</Link></div><div className="foundation-row"><span className="foundation-glyph supplier">↗</span><div><strong>Supplier network</strong><small>{connectionsResult.count ? `${connectionsResult.count} connection records` : 'No provider connections yet'}</small></div><Link href="/dashboard/suppliers" className="foundation-link">Explore ↗</Link></div><p className="catalog-note">Merchant catalog, inventory, customers and unpaid orders are active. Live checkout and supplier order submission remain unconnected.</p></section>
+      <section className="surface-card catalog-card" aria-labelledby="catalog-title"><div className="surface-heading"><div><span className="eyebrow-label">CATALOG & OPERATIONS</span><h2 id="catalog-title">Your business foundations</h2></div></div><div className="foundation-row"><span className="foundation-glyph">◇</span><div><strong>Product catalog</strong><small>{productsFailed ? 'Unavailable right now' : `${productsResult.count ?? 0} active/draft · ${archivedProductsResult.count ?? 0} archived`}</small></div><Link href="/dashboard/products" className="foundation-link">Manage ↗</Link></div><div className="foundation-row"><span className="foundation-glyph supplier">↗</span><div><strong>Supplier network</strong><small>{connectionsResult.error ? 'Unavailable right now' : connectionsResult.count ? `${connectionsResult.count} connection records` : 'No provider connections yet'}</small></div><Link href="/dashboard/suppliers" className="foundation-link">Explore ↗</Link></div><p className="catalog-note">Merchant catalog, inventory, customers and unpaid orders are active. Live checkout and supplier order submission remain unconnected.</p></section>
     </div>
   </DashboardShell>;
 }

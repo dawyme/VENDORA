@@ -178,7 +178,8 @@ test('Phase 3 end-to-end DB suite: products, variants, private storage RLS, inve
     assert.equal(starter.features.inventory_management, 'available');
     assert.equal(starter.features.customers, 'available');
     assert.equal(starter.features.orders, 'available');
-    assert.equal(starter.features.standard_checkout, 'planned');
+    assert.equal(starter.features.standard_checkout, 'available');
+    assert.equal(starter.features.payments, 'available');
     assert.equal(starter.features.sales_analytics, 'planned');
 
     // Private product-images bucket configuration
@@ -375,10 +376,10 @@ test('Phase 3 end-to-end DB suite: products, variants, private storage RLS, inve
     assert.equal(snap.full_name_snapshot, 'Jordan Lee');
     assert.equal(snap.email_snapshot, 'jordan@example.test');
 
-    // Database constraint blocks marking payment_status as paid
+    // Phase 4 guard + constraint block an unverified transition to paid.
     await assert.rejects(
       db.query(`update public.orders set payment_status = 'paid' where id = $1`, [order1.order_id]),
-      /check constraint|orders_payment_status_check/,
+      /check constraint|orders_payment_status_check|verified payment-provider webhook/,
     );
 
     // Cancel order releases reserved stock back to 10

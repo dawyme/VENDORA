@@ -85,9 +85,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     <DashboardShell organizationName={organizationName} userEmail={user.email ?? undefined} pageTitle="Orders">
       <section className="page-intro">
         <div>
-          <span className="eyebrow-label">ORDER RECORDS · NO LIVE PAYMENTS <i /></span>
+          <span className="eyebrow-label">ORDER RECORDS · PHASE 4 COMMERCE <i /></span>
           <h1>Orders, <em>honestly tracked.</em></h1>
-          <p>Unique order numbers, immutable line-item snapshots, idempotency protection, and atomic stock reservations. Live checkout is not active.</p>
+          <p>Unique order numbers, immutable snapshots, idempotency protection, verified provider payments, refunds and independent shipment tracking.</p>
         </div>
         <div className="intro-actions">
           {orderLimit !== null && (
@@ -110,8 +110,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <div className="domain-honesty-banner">
         <span>◈</span>
         <div>
-          <strong>Payment processing and live checkout are not configured in Phase 3.</strong>
-          <p>All orders created here remain strictly <code>unpaid</code>. No card capture, settlement, refund, payout, or supplier order submission occurs.</p>
+          <strong>Only verified provider webhooks can mark an order paid.</strong>
+          <p>Customer checkout creates an unpaid order, and a signed provider confirmation records an immutable transaction. Payouts, marketplace commissions and live supplier fulfilment remain future roadmap work.</p>
         </div>
       </div>
 
@@ -171,7 +171,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     <td>{order.item_count}{order.inventory_reserved ? ' · reserved' : ''}</td>
                     <td><strong>{formatMoney(order.total_minor, order.currency)}</strong></td>
                     <td><span className={`store-status ${order.status}`}><i />{order.status}</span></td>
-                    <td><span className="commerce-pill unpaid">{order.payment_status}</span></td>
+                    <td><span className={`phase4-tag ${order.payment_status === 'paid' ? 'succeeded' : order.payment_status === 'failed' ? 'failed' : 'pending'}`}>{order.payment_status}</span></td>
                     <td><Link className="text-action" href={`/dashboard/orders/${order.id}`}>Details ↗</Link></td>
                   </tr>
                 ))}

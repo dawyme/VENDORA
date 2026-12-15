@@ -479,5 +479,5 @@ export async function transitionOrderStatusAction(form: FormData) {
   revalidatePath('/dashboard/orders');
   revalidatePath(backPath);
   revalidatePath('/dashboard/inventory');
-  redirectWith(backPath, `Order moved to ${toStatus}. Payment remains unpaid.`, 'saved');
+  redirectWith(backPath, `Order moved to ${toStatus}. Payment status is changed only by verified provider webhooks or refund confirmations.`, 'saved');
 }

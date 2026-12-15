@@ -68,7 +68,7 @@ export default async function PlatformPlans({ searchParams }: { searchParams: Pr
   }, null, 2);
 
   return <>
-    <section className="admin-page-heading"><div><span className="admin-eyebrow">COMMERCIAL CONFIGURATION</span><h1>Plans, <em>without guesswork.</em></h1><p>Configure catalog prices and resource limits, assign promotional access, and review real usage. Billing and paid checkout are not configured.</p></div><span className="integration-health-pill"><i/> NO PAYMENT PROVIDER</span></section>
+    <section className="admin-page-heading"><div><span className="admin-eyebrow">COMMERCIAL CONFIGURATION</span><h1>Plans, <em>without guesswork.</em></h1><p>Configure catalog prices and resource limits, assign promotional access, and review real usage. Recurring subscription billing is not configured.</p></div><span className="integration-health-pill"><i/> NO SUBSCRIPTION BILLING PROVIDER</span></section>
     {query.message && <div className="admin-toast" role="status">{query.message}</div>}
 
     <section className="admin-panel"><div className="admin-panel-heading"><div><span className="admin-eyebrow">PLAN CATALOG</span><h2>Subscription plans</h2><p>Prices are configuration only. No customer is charged from this console.</p></div><span className="admin-count-stamp">{plans.length} PLANS</span></div>

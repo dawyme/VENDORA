@@ -13,6 +13,8 @@ const groups: Array<{ title: string; items: Item[] }> = [
     { label: 'Products', href: '/dashboard/products', icon: 'products', available: true },
     { label: 'Collections', icon: 'collections', note: 'Coming soon' },
     { label: 'Orders', href: '/dashboard/orders', icon: 'orders', available: true },
+    { label: 'Payments', href: '/dashboard/payments', icon: 'billing', available: true },
+    { label: 'Refunds', href: '/dashboard/refunds', icon: 'orders', available: true },
     { label: 'Customers', href: '/dashboard/customers', icon: 'customers', available: true },
     { label: 'Inventory', href: '/dashboard/inventory', icon: 'inventory', available: true },
   ] },
@@ -24,9 +26,12 @@ const groups: Array<{ title: string; items: Item[] }> = [
     { label: 'Marketing', icon: 'marketing', note: 'Coming soon' }, { label: 'Promotions', icon: 'promotions', note: 'Coming soon' }, { label: 'Analytics', icon: 'analytics', note: 'Coming soon' },
   ] },
   { title: 'OPERATIONS', items: [
-    { label: 'Suppliers', href: '/dashboard/suppliers', icon: 'suppliers', available: true }, { label: 'Integrations', icon: 'integrations', note: 'Coming soon' }, { label: 'Fulfilment', icon: 'fulfilment', note: 'Coming soon' },
+    { label: 'Fulfilment', href: '/dashboard/fulfilment', icon: 'fulfilment', available: true },
+    { label: 'Shipping', href: '/dashboard/shipping', icon: 'store', available: true },
+    { label: 'Suppliers', href: '/dashboard/suppliers', icon: 'suppliers', available: true }, { label: 'Integrations', icon: 'integrations', note: 'Coming soon' },
   ] },
   { title: 'BUSINESS', items: [
+    { label: 'Finance', href: '/dashboard/finance', icon: 'analytics', available: true },
     { label: 'Settings', icon: 'settings', note: 'Coming soon' }, { label: 'Team', icon: 'team', note: 'Coming soon' }, { label: 'Plan & usage', href: '/dashboard/plan', icon: 'billing', available: true },
   ] },
 ];

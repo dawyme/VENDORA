@@ -6,6 +6,7 @@ import { requireMerchant } from '@/lib/merchant';
 import { DashboardShell } from '../../DashboardShell';
 import { transitionOrderStatusAction } from '../../commerce-actions';
 import { formatMoney, isUuid, ORDER_TRANSITIONS, type OrderStatus } from '@/lib/commerce/format';
+import { FulfilmentComposer, type FulfilmentLine } from './FulfilmentComposer';
 
 type OrderRecord = {
   id: string;
@@ -59,6 +60,25 @@ type CustomerSnapshot = {
   shipping_address_snapshot: Record<string, string>;
   notes_snapshot: string;
 };
+type PaymentSessionRow = {
+  id: string; provider_code: string; mode: string; status: string;
+  amount_minor: number; currency: string; provider_session_id: string | null; created_at: string;
+};
+type TransactionRow = {
+  id: string; transaction_type: string; status: string; amount_minor: number;
+  currency: string; provider_reference: string | null; created_at: string;
+};
+type RefundRow = {
+  id: string; amount_minor: number; currency: string; status: string;
+  reason: string; provider_refund_id: string | null; created_at: string;
+};
+type FulfilmentRow = {
+  id: string; shipment_number: number; status: string; carrier: string | null;
+  tracking_number: string | null; created_at: string;
+};
+type FulfilmentItemRow = { fulfilment_id: string; order_item_id: string; quantity: number };
+type ShippingAddressRow = { full_name: string; address: Record<string, string>; shipping_method_code: string | null };
+type ShippingMethodRow = { id: string; name: string; active: boolean };
 
 export default async function OrderDetailPage({
   params,
@@ -71,7 +91,7 @@ export default async function OrderDetailPage({
   if (!isUuid(id)) notFound();
   const canManage = merchant.role === 'owner' || merchant.role === 'admin';
 
-  const [orderResult, itemsResult, historyResult, snapshotResult] = await Promise.all([
+  const [orderResult, itemsResult, historyResult, snapshotResult, sessionsResult, transactionsResult, refundsResult, shipmentsResult, addressResult] = await Promise.all([
     merchant.client
       .from('orders')
       .select('id,organization_id,store_id,order_number,status,payment_status,payment_provider,inventory_reserved,currency,subtotal_minor,tax_minor,shipping_minor,discount_minor,total_minor,item_count,idempotency_key,confirmed_at,fulfilled_at,cancelled_at,created_at,updated_at')
@@ -97,9 +117,17 @@ export default async function OrderDetailPage({
           .eq('organization_id', merchant.organizationId)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
+    merchant.client.from('payment_sessions').select('id,provider_code,mode,status,amount_minor,currency,provider_session_id,created_at').eq('order_id', id).order('created_at', { ascending: false }),
+    merchant.client.from('payment_transactions').select('id,transaction_type,status,amount_minor,currency,provider_reference,created_at').eq('order_id', id).order('created_at', { ascending: true }),
+    merchant.client.from('refunds').select('id,amount_minor,currency,status,reason,provider_refund_id,created_at').eq('order_id', id).order('created_at', { ascending: false }),
+    merchant.client.from('fulfilments').select('id,shipment_number,status,carrier,tracking_number,created_at').eq('order_id', id).order('shipment_number', { ascending: true }),
+    canManage
+      ? merchant.client.from('order_shipping_addresses').select('full_name,address,shipping_method_code').eq('order_id', id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
-  if (orderResult.error || itemsResult.error || historyResult.error || snapshotResult.error) {
+  if (orderResult.error || itemsResult.error || historyResult.error || snapshotResult.error
+    || sessionsResult.error || transactionsResult.error || refundsResult.error || shipmentsResult.error || addressResult.error) {
     throw new Error('Unable to load order.');
   }
   const order = orderResult.data as OrderRecord | null;
@@ -108,9 +136,37 @@ export default async function OrderDetailPage({
   const items = (itemsResult.data ?? []) as OrderItem[];
   const history = (historyResult.data ?? []) as StatusEvent[];
   const snapshot = snapshotResult.data as CustomerSnapshot | null;
+  const sessions = (sessionsResult.data ?? []) as PaymentSessionRow[];
+  const transactions = (transactionsResult.data ?? []) as TransactionRow[];
+  const refunds = (refundsResult.data ?? []) as RefundRow[];
+  const shipments = (shipmentsResult.data ?? []) as FulfilmentRow[];
+  const shippingAddress = addressResult.data as ShippingAddressRow | null;
+  const [shipmentItemsResult, shippingMethodsResult] = await Promise.all([
+    shipments.length
+      ? merchant.client.from('fulfilment_items').select('fulfilment_id,order_item_id,quantity').in('fulfilment_id', shipments.map((shipment) => shipment.id))
+      : Promise.resolve({ data: [], error: null }),
+    merchant.client.from('shipping_methods').select('id,name,active').eq('store_id', order.store_id).eq('active', true).order('position', { ascending: true }),
+  ]);
+  if (shipmentItemsResult.error || shippingMethodsResult.error) throw new Error('Unable to load fulfilment details.');
+  const shipmentItems = (shipmentItemsResult.data ?? []) as FulfilmentItemRow[];
+  const activeShipmentIds = new Set(shipments.filter((shipment) => shipment.status !== 'cancelled').map((shipment) => shipment.id));
+  const alreadyShipped = new Map<string, number>();
+  for (const line of shipmentItems) {
+    if (!activeShipmentIds.has(line.fulfilment_id)) continue;
+    alreadyShipped.set(line.order_item_id, (alreadyShipped.get(line.order_item_id) ?? 0) + line.quantity);
+  }
+  const fulfilmentLines: FulfilmentLine[] = items.map((item) => ({
+    id: item.id,
+    title: `${item.product_name_snapshot} · ${item.variant_title_snapshot}`,
+    quantity: item.quantity,
+    remaining: Math.max(0, item.quantity - (alreadyShipped.get(item.id) ?? 0)),
+  }));
+  const fulfilmentMethods = (shippingMethodsResult.data ?? []) as ShippingMethodRow[];
   const nextTransitions = ORDER_TRANSITIONS[order.status] ?? [];
   const address = snapshot?.shipping_address_snapshot ?? {};
   const formattedAddress = [address.line1, address.line2, address.city, address.region, address.postal_code, address.country].filter(Boolean).join(', ');
+  const isPaid = ['paid', 'partially_refunded', 'refunded'].includes(order.payment_status);
+  const canFulfil = canManage && isPaid && order.status !== 'cancelled' && fulfilmentLines.some((line) => line.remaining > 0);
 
   return (
     <DashboardShell organizationName={merchant.organizationName} userEmail={merchant.user.email ?? undefined} pageTitle={order.order_number}>
@@ -134,17 +190,20 @@ export default async function OrderDetailPage({
           </p>
         </div>
         <div className="intro-actions">
-          <span className="commerce-pill unpaid">PAYMENT: {order.payment_status.toUpperCase()} (NOT CONFIGURED)</span>
+          <span className={`commerce-pill ${isPaid ? 'published' : 'unpaid'}`}>
+            PAYMENT: {order.payment_status.toUpperCase()}{order.payment_provider !== 'none' ? ` · ${order.payment_provider}` : ''}
+          </span>
         </div>
       </section>
 
-      <div className="domain-honesty-banner">
+      {!isPaid && <div className="domain-honesty-banner">
         <span>◈</span>
         <div>
-          <strong>No payment has been completed or verified for this order.</strong>
-          <p>Phase 3 records orders and stock reservations only. Provider payments, refunds, payouts, and supplier fulfilment remain disabled.</p>
+          <strong>No verified payment has been recorded for this order.</strong>
+          <p>Customer checkout, provider payment sessions, verified webhooks, refunds and fulfilment are available in Phase 4. A browser redirect alone never marks an order paid.</p>
         </div>
-      </div>
+      </div>}
+      {isPaid && <div className="status-toast success-toast" role="status"><span>✓</span>Payment was confirmed by a verified provider webhook. Financial ledger entries below are immutable.</div>}
 
       <div className="commerce-detail-grid">
         <section className="surface-card commerce-panel">
@@ -190,7 +249,7 @@ export default async function OrderDetailPage({
             <div><dt>Tax</dt><dd>{formatMoney(order.tax_minor, order.currency)}</dd></div>
             <div><dt>Shipping</dt><dd>{formatMoney(order.shipping_minor, order.currency)}</dd></div>
             <div><dt>Discount</dt><dd>−{formatMoney(order.discount_minor, order.currency)}</dd></div>
-            <div className="total-row"><dt>Total (unpaid)</dt><dd>{formatMoney(order.total_minor, order.currency)}</dd></div>
+            <div className="total-row"><dt>Order total</dt><dd>{formatMoney(order.total_minor, order.currency)}</dd></div>
           </dl>
         </section>
 
@@ -255,6 +314,74 @@ export default async function OrderDetailPage({
             </section>
           )}
         </div>
+      </div>
+
+      <div className="phase4-stack" style={{ marginTop: 16 }}>
+        <div className="phase4-two-col">
+          <section className="surface-card commerce-panel">
+            <div className="surface-heading"><div><span className="eyebrow-label">PAYMENT & LEDGER</span><h2>Verified transactions</h2></div><span className="quiet-badge">APPEND-ONLY</span></div>
+            <div className="commerce-kv">
+              <div><small>Payment status</small><strong>{order.payment_status}</strong></div>
+              <div><small>Provider</small><strong>{order.payment_provider === 'none' ? 'Not configured' : order.payment_provider}</strong></div>
+              <div><small>Verified at</small><strong>{order.confirmed_at && isPaid ? new Date(order.confirmed_at).toLocaleString() : '—'}</strong></div>
+            </div>
+            <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>TYPE</th><th>AMOUNT</th><th>STATUS</th><th>REFERENCE</th></tr></thead><tbody>
+              {transactions.length === 0 && <tr><td colSpan={4} className="phase4-empty">No ledger entries yet.</td></tr>}
+              {transactions.map((transaction) => <tr key={transaction.id}>
+                <td>{transaction.transaction_type.replaceAll('_', ' ')}</td>
+                <td>{formatMoney(transaction.amount_minor, transaction.currency)}</td>
+                <td><span className={`phase4-tag ${transaction.status}`}>{transaction.status}</span></td>
+                <td><code>{transaction.provider_reference ?? '—'}</code></td>
+              </tr>)}
+            </tbody></table></div>
+            <h3 style={{ marginTop: 14 }}>Payment sessions</h3>
+            <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>PROVIDER</th><th>AMOUNT</th><th>STATUS</th><th>SESSION</th></tr></thead><tbody>
+              {sessions.length === 0 && <tr><td colSpan={4} className="phase4-empty">No payment sessions.</td></tr>}
+              {sessions.map((session) => <tr key={session.id}>
+                <td>{session.provider_code} <small>{session.mode}</small></td>
+                <td>{formatMoney(session.amount_minor, session.currency)}</td>
+                <td><span className={`phase4-tag ${session.status}`}>{session.status}</span></td>
+                <td><code>{session.provider_session_id ?? '—'}</code></td>
+              </tr>)}
+            </tbody></table></div>
+          </section>
+
+          <section className="surface-card commerce-panel">
+            <div className="surface-heading"><div><span className="eyebrow-label">REFUNDS & ADDRESS</span><h2>Post-payment records</h2></div><Link className="text-action" href="/dashboard/refunds">All refunds ↗</Link></div>
+            <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>AMOUNT</th><th>STATUS</th><th>REASON</th></tr></thead><tbody>
+              {refunds.length === 0 && <tr><td colSpan={3} className="phase4-empty">No refunds for this order.</td></tr>}
+              {refunds.map((refund) => <tr key={refund.id}>
+                <td>{formatMoney(refund.amount_minor, refund.currency)}</td>
+                <td><span className={`phase4-tag ${refund.status}`}>{refund.status}</span></td>
+                <td>{refund.reason || '—'}</td>
+              </tr>)}
+            </tbody></table></div>
+            {canManage && shippingAddress && <div className="commerce-kv" style={{ marginTop: 14 }}>
+              <div><small>Shipping snapshot</small><strong>{shippingAddress.full_name}</strong></div>
+              <div><small>Address</small><span>{[shippingAddress.address.line1, shippingAddress.address.line2, shippingAddress.address.city, shippingAddress.address.region, shippingAddress.address.postal_code, shippingAddress.address.country].filter(Boolean).join(', ') || '—'}</span></div>
+              <div><small>Method</small><span>{shippingAddress.shipping_method_code ?? '—'}</span></div>
+            </div>}
+            {!canManage && <p className="commerce-help-text">Shipping address snapshots are restricted to owners and admins by row-level security.</p>}
+          </section>
+        </div>
+
+        <section className="surface-card commerce-panel">
+          <div className="surface-heading"><div><span className="eyebrow-label">SHIPMENTS</span><h2>Fulfilment (separate from payment)</h2></div><Link className="text-action" href="/dashboard/fulfilment">All shipments ↗</Link></div>
+          <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>SHIPMENT</th><th>STATUS</th><th>TRACKING</th><th>CREATED</th></tr></thead><tbody>
+            {shipments.length === 0 && <tr><td colSpan={4} className="phase4-empty">No shipments yet. {isPaid ? 'Create a partial or full shipment below.' : 'Only orders with a verified payment can be fulfilled.'}</td></tr>}
+            {shipments.map((shipment) => <tr key={shipment.id}>
+              <td>#{shipment.shipment_number}</td>
+              <td><span className={`phase4-tag ${shipment.status === 'delivered' ? 'succeeded' : shipment.status === 'cancelled' ? 'failed' : 'pending'}`}>{shipment.status}</span></td>
+              <td>{shipment.tracking_number ?? '—'} <small>{shipment.carrier ?? ''}</small></td>
+              <td>{new Date(shipment.created_at).toLocaleString()}</td>
+            </tr>)}
+          </tbody></table></div>
+          {canFulfil && <div style={{ marginTop: 16 }}>
+            <h3>Create a shipment</h3>
+            <FulfilmentComposer orderId={order.id} lines={fulfilmentLines} methods={fulfilmentMethods} />
+          </div>}
+          {isPaid && !canFulfil && <p className="phase4-note" style={{ marginTop: 12 }}>All line items are shipped, the order is cancelled, or your role cannot manage fulfilment.</p>}
+        </section>
       </div>
 
       <section className="surface-card commerce-panel">

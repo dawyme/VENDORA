@@ -433,3 +433,12 @@ body:has(.workspace-frame)>header,body:has(.workspace-frame)>footer,body:has(.st
 .phase4-details .commerce-table-wrap{max-height:360px;overflow:auto}
 .commerce-kv .phase4-wide{grid-column:1/-1}
 .commerce-kv code{font-size:10px;word-break:break-all}
+
+/* Visible sign-out controls for the platform console and merchant dashboard */
+.signout-form { margin: 0; display: inline-flex; flex: 0 0 auto; }
+.signout-link { height: 30px; padding: 0 12px; border: 1px solid #cfd8c8; border-radius: 6px; background: #fffefa; color: #1d3a2b; font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: background .15s; }
+.signout-link:hover { background: #eef3e8; }
+.signout-link:focus-visible { outline: 2px solid #4f7a5a; outline-offset: 2px; }
+.admin-account .signout-link, .sidebar-account .signout-link { width: auto; height: 27px; padding: 0 9px; border: 1px solid #3b5a4a; background: transparent; color: #dae7d4; font-size: 10px; }
+.admin-account .signout-link:hover, .sidebar-account .signout-link:hover { background: #284838; }
+@media (max-width: 520px) { .signout-link { padding: 0 9px; font-size: 11px; } .admin-account .signout-link, .sidebar-account .signout-link { font-size: 10px; } }

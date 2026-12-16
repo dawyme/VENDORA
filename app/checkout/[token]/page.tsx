@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { supabase } from '@/lib/supabase/server';
 import { formatMoney } from '@/lib/commerce/format';
-import { getPaymentProvider } from '@/lib/payments/registry';
+import { resolvePaymentAdapter } from '@/lib/payments/registry';
+import { getCatalogEntry } from '@/lib/payments/catalog';
 import { startPaymentAction } from '@/app/checkout/actions';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,9 @@ type Session = {
   status: string;
   payment_status: string;
   provider_code: string | null;
+  wallet_code: string | null;
+  flow_type: string | null;
+  connection_id: string | null;
   expires_at: string;
   is_expired: boolean;
   created_at: string;
@@ -40,10 +44,15 @@ export default async function CheckoutPaymentPage({
   const session = await loadSession(token);
   if (!session) notFound();
 
-  const provider = session.provider_code ? getPaymentProvider(session.provider_code) : null;
+  const provider = session.provider_code ? await resolvePaymentAdapter({
+    code: session.provider_code,
+    connectionId: session.connection_id,
+  }) : null;
+  const catalogEntry = session.provider_code ? getCatalogEntry(session.provider_code) : null;
   const expired = session.is_expired;
   const paid = session.payment_status === 'paid' || session.status === 'paid';
   const providerReady = Boolean(provider?.isConfigured());
+  const providerLabel = provider?.label ?? catalogEntry?.name ?? session.provider_code ?? 'Not configured';
 
   return (
     <main className="checkout-standalone">
@@ -60,7 +69,7 @@ export default async function CheckoutPaymentPage({
         <h2>Payment session</h2>
         <dl className="checkout-kv">
           <div><dt>Store</dt><dd>{session.store_name}</dd></div>
-          <div><dt>Provider</dt><dd>{provider?.label ?? session.provider_code ?? 'Not configured'}</dd></div>
+          <div><dt>Provider</dt><dd>{providerLabel}</dd></div>
           <div><dt>Session status</dt><dd>{session.status}</dd></div>
           <div><dt>Expires</dt><dd>{new Date(session.expires_at).toLocaleString()}</dd></div>
         </dl>
@@ -83,7 +92,7 @@ export default async function CheckoutPaymentPage({
             <input type="hidden" name="checkout_token" value={token} />
             <input type="hidden" name="provider_code" value={session.provider_code ?? ''} />
             <p>You will be redirected to the provider&apos;s secure page. Returning from that redirect never marks an order paid by itself.</p>
-            <button className="button-primary" type="submit">Continue to {provider?.label ?? 'payment provider'} ↗</button>
+            <button className="button-primary" type="submit">Continue to {providerLabel} ↗</button>
           </form>
         )}
 

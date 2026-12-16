@@ -6,10 +6,14 @@ import { redirect } from 'next/navigation';
 import { requireMerchant } from '@/lib/merchant';
 import { isUuid, parsePriceToMinor, sanitizeNextError } from '@/lib/commerce/format';
 import { parseFulfilmentItems, parseRefundAmount } from '@/lib/payments/validation';
-import { getPaymentProvider } from '@/lib/payments/registry';
+import { resolvePaymentAdapter } from '@/lib/payments/registry';
+import { getCatalogEntry, isKnownProviderCode } from '@/lib/payments/catalog';
+import { liveProviderModeAllowed } from '@/lib/payments/config';
+import { credentialHint, encryptEnvelope, isCredentialEncryptionConfigured } from '@/lib/payments/credentials.mjs';
 import { paymentServiceClient } from '@/lib/payments/server-client';
 import { buildSandboxRefundEvent } from '@/lib/payments/providers/sandbox';
 import { processIncomingWebhook } from '@/lib/payments/webhook';
+import type { PaymentProviderAdapter } from '@/lib/payments/types';
 
 function field(form: FormData, key: string): string {
   return String(form.get(key) ?? '').trim();
@@ -29,7 +33,7 @@ function assertManager(role: string, backPath: string) {
 function revalidateCommerce() {
   for (const path of [
     '/dashboard', '/dashboard/orders', '/dashboard/payments', '/dashboard/refunds',
-    '/dashboard/fulfilment', '/dashboard/finance', '/dashboard/shipping', '/dashboard/inventory',
+    '/dashboard/fulfilment', '/dashboard/finance', '/dashboard/shipping', '/dashboard/inventory', '/admin/providers',
   ]) revalidatePath(path);
 }
 
@@ -43,8 +47,12 @@ export async function savePaymentProviderConfigAction(form: FormData) {
   const displayName = field(form, 'display_name') || 'Online payment';
   const currencies = field(form, 'currencies').split(',').map((value) => value.trim().toUpperCase()).filter(Boolean);
 
-  if (!['stripe', 'sandbox'].includes(providerCode) || !['disabled', 'test', 'live'].includes(mode)) {
+  const catalogEntry = getCatalogEntry(providerCode);
+  if (!isKnownProviderCode(providerCode) || !catalogEntry || !['disabled', 'test', 'live'].includes(mode)) {
     redirectWith(backPath, 'Select a valid provider and mode.');
+  }
+  if (mode === 'live' && (!liveProviderModeAllowed() || catalogEntry.integrationStatus !== 'live_and_verified')) {
+    redirectWith(backPath, 'Live mode requires an Admin Provider Directory status of Live and verified plus server-side authorization.');
   }
   if (currencies.length < 1 || currencies.length > 20 || currencies.some((code) => !/^[A-Z]{3}$/.test(code))) {
     redirectWith(backPath, 'Enter 1–20 three-letter ISO currency codes separated by commas.');
@@ -155,8 +163,9 @@ export async function createRefundAction(form: FormData) {
     status: string;
     amount_minor: number;
     currency: string;
-    provider_code: 'stripe' | 'sandbox';
+    provider_code: string;
     provider_payment_intent_id: string | null;
+    connection_id: string | null;
     replayed?: boolean;
   };
   if (refund.replayed) {
@@ -164,7 +173,12 @@ export async function createRefundAction(form: FormData) {
     redirectWith(backPath, 'Existing refund returned (duplicate submission prevented).', 'saved');
   }
 
-  const adapter = getPaymentProvider(refund.provider_code);
+  let adapter: PaymentProviderAdapter | null = null;
+  try {
+    adapter = await resolvePaymentAdapter({ code: refund.provider_code, connectionId: refund.connection_id });
+  } catch {
+    adapter = null;
+  }
   if (!adapter || !adapter.isConfigured() || !refund.provider_payment_intent_id) {
     await client.rpc('set_refund_status', {
       p_organization_id: organizationId,
@@ -303,4 +317,169 @@ export async function updateFulfilmentTrackingAction(form: FormData) {
   if (error) redirectWith(backPath, sanitizeNextError(error, 'Could not update tracking details.'));
   revalidateCommerce();
   redirectWith(backPath, 'Tracking details updated.', 'saved');
+}
+
+/** Parse a server-action credential form into a plain string map. Never log values. */
+function parseCredentialObject(raw: string): Record<string, string> | null {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const result: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!/^[a-zA-Z][a-zA-Z0-9_.-]{0,59}$/.test(key) || typeof value !== 'string' || !value.trim()) return null;
+      result[key] = value.trim();
+    }
+    return Object.keys(result).length > 0 ? result : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseConfigurationObject(raw: string): Record<string, unknown> | null {
+  if (!raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveMerchantPaymentPreferencesAction(form: FormData) {
+  const { client, organizationId, role } = await requireMerchant();
+  const backPath = '/dashboard/payments';
+  assertManager(role, backPath);
+  const merchantCountry = field(form, 'merchant_country').toUpperCase();
+  const defaultCurrency = field(form, 'default_currency').toUpperCase();
+  if (!/^[A-Z]{2}$/.test(merchantCountry) || !/^[A-Z]{3}$/.test(defaultCurrency)) {
+    redirectWith(backPath, 'Enter a valid merchant country and default currency.');
+  }
+  const { error } = await client.rpc('save_merchant_payment_preferences', {
+    p_organization_id: organizationId,
+    p_merchant_country: merchantCountry,
+    p_default_currency: defaultCurrency,
+    p_test_mode_enabled: form.getAll('test_mode_enabled').includes('true'),
+  });
+  if (error) redirectWith(backPath, sanitizeNextError(error, 'Could not save payment preferences.'));
+  revalidateCommerce();
+  redirectWith(backPath, 'Payment preferences saved.', 'saved');
+}
+
+/**
+ * Merchant-owned encrypted credentials. The browser submits plaintext only over
+ * the server action boundary; it is immediately encrypted and the ciphertext is
+ * written through a service-role RPC. No plaintext is stored or displayed.
+ */
+export async function saveMerchantProviderConnectionAction(form: FormData) {
+  const { organizationId, role, user } = await requireMerchant();
+  const backPath = '/dashboard/payments';
+  assertManager(role, backPath);
+  const providerCode = field(form, 'provider_code');
+  const mode = field(form, 'mode');
+  const enabled = form.getAll('enabled').includes('true');
+  const displayName = field(form, 'display_name') || 'Payment provider';
+  const currencies = field(form, 'currencies').split(',').map((value) => value.trim().toUpperCase()).filter(Boolean);
+  const credentialJson = String(form.get('credential_json') ?? '');
+  const webhookSecret = String(form.get('webhook_secret') ?? '');
+  const settlementCurrency = field(form, 'settlement_currency').toUpperCase() || '';
+  const entry = getCatalogEntry(providerCode);
+  if (!entry || !['test', 'live'].includes(mode)) redirectWith(backPath, 'Select a valid provider and mode.');
+  if (mode === 'live' && (!liveProviderModeAllowed() || entry.integrationStatus !== 'live_and_verified')) {
+    redirectWith(backPath, 'Live mode requires a Live and verified provider plus server-side authorization.');
+  }
+  if (currencies.length < 1 || currencies.length > 20 || currencies.some((code) => !/^[A-Z]{3}$/.test(code))) {
+    redirectWith(backPath, 'Enter 1–20 three-letter ISO currency codes separated by commas.');
+  }
+  if (!isCredentialEncryptionConfigured()) {
+    redirectWith(backPath, 'PAYMENT_CREDENTIALS_ENCRYPTION_KEY must be configured before saving merchant credentials.');
+  }
+  const credentials = parseCredentialObject(credentialJson);
+  if (!credentials || !webhookSecret.trim()) {
+    redirectWith(backPath, 'Provide credential JSON and a webhook signing secret. Values are encrypted server-side.');
+  }
+  const credentialsEncrypted = encryptEnvelope(credentials);
+  const webhookSecretEncrypted = encryptEnvelope(webhookSecret.trim());
+  const hintSource = Object.values(credentials)[0] ?? '';
+  const { error } = await paymentServiceClient().rpc('save_merchant_provider_connection', {
+    p_organization_id: organizationId,
+    p_provider_code: providerCode,
+    p_mode: mode,
+    p_enabled: enabled,
+    p_display_name: displayName,
+    p_currencies: currencies,
+    p_credentials_encrypted: credentialsEncrypted,
+    p_webhook_secret_encrypted: webhookSecretEncrypted,
+    p_credential_hint: credentialHint(hintSource),
+    p_webhook_secret_hint: credentialHint(webhookSecret),
+    p_settlement_currency: settlementCurrency || null,
+    p_actor_user_id: user.id,
+  });
+  if (error) redirectWith(backPath, sanitizeNextError(error, 'Could not save encrypted provider credentials.'));
+  revalidateCommerce();
+  redirectWith(backPath, `${entry.name} encrypted connection saved. It is not live until webhook verification succeeds.`, 'saved');
+}
+
+/** Non-payment sandbox/connectivity test. Never marks an order paid. */
+export async function testMerchantProviderConnectionAction(form: FormData) {
+  const { client, organizationId, role, user } = await requireMerchant();
+  const backPath = '/dashboard/payments';
+  assertManager(role, backPath);
+  const connectionId = field(form, 'connection_id');
+  if (!isUuid(connectionId)) redirectWith(backPath, 'Select a valid provider connection.');
+  const { data: connections, error: connectionsError } = await client.rpc('get_merchant_provider_connections', {
+    p_organization_id: organizationId,
+  });
+  const connection = Array.isArray(connections)
+    ? (connections as Array<{ id: string; provider_code: string }>).find((row) => row.id === connectionId)
+    : null;
+  if (connectionsError || !connection) redirectWith(backPath, 'Select a provider connection owned by this workspace.');
+  let ok = false;
+  let message = 'No connectivity test is implemented for this provider.';
+  try {
+    const adapter = await resolvePaymentAdapter({ code: connection.provider_code, connectionId });
+    if (adapter?.testConnection) {
+      const result = await adapter.testConnection();
+      ok = result.ok;
+      message = result.message;
+    }
+  } catch {
+    ok = false;
+    message = 'Encrypted credentials could not be loaded for this connection.';
+  }
+  const { error } = await paymentServiceClient().rpc('mark_merchant_provider_connection_tested', {
+    p_connection_id: connectionId,
+    p_ok: ok,
+    p_message: message,
+    p_actor_user_id: user.id,
+  });
+  if (error) redirectWith(backPath, sanitizeNextError(error, 'Could not record the connection test.'));
+  revalidateCommerce();
+  redirectWith(backPath, message, ok ? 'saved' : 'message');
+}
+
+export async function saveMerchantWalletMethodAction(form: FormData) {
+  const { client, organizationId, role } = await requireMerchant();
+  const backPath = '/dashboard/payments';
+  assertManager(role, backPath);
+  const providerCode = field(form, 'provider_code');
+  const walletCode = field(form, 'wallet_code');
+  const enabled = form.getAll('enabled').includes('true');
+  const currencies = field(form, 'currencies').split(',').map((value) => value.trim().toUpperCase()).filter(Boolean);
+  const configuration = parseConfigurationObject(String(form.get('configuration_json') ?? ''));
+  if (!getCatalogEntry(walletCode)?.isWallet) redirectWith(backPath, 'Select a valid external wallet.');
+  if (currencies.length < 1 || currencies.length > 20 || currencies.some((code) => !/^[A-Z]{3}$/.test(code))) {
+    redirectWith(backPath, 'Enter 1–20 three-letter ISO currency codes separated by commas.');
+  }
+  if (configuration === null) redirectWith(backPath, 'Wallet configuration must be a JSON object.');
+  const { error } = await client.rpc('save_merchant_wallet_method', {
+    p_organization_id: organizationId,
+    p_provider_code: providerCode,
+    p_wallet_code: walletCode,
+    p_enabled: enabled,
+    p_currencies: currencies,
+    p_configuration: configuration,
+  });
+  if (error) redirectWith(backPath, sanitizeNextError(error, 'Could not save the wallet method.'));
+  revalidateCommerce();
+  redirectWith(backPath, 'External wallet method saved.', 'saved');
 }

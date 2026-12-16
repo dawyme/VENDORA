@@ -3,12 +3,13 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { supabase } from '@/lib/supabase/server';
-import { configuredProviderCodes, providerStatuses } from '@/lib/payments/registry';
+import { getCatalogEntry, isProviderCheckoutEligible } from '@/lib/payments/catalog';
 import {
   CheckoutForm,
   type CheckoutProduct,
   type CheckoutProvider,
   type CheckoutShippingMethod,
+  type CheckoutWallet,
 } from './CheckoutForm';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,8 @@ type Options = {
   store: { name: string; slug: string; theme_key: string; primary_color: string; accent_color: string };
   catalog: CheckoutProduct[];
   shipping_methods: CheckoutShippingMethod[];
-  providers: Array<{ code: 'stripe' | 'sandbox'; mode: string; display_name: string }>;
+  providers: Array<{ code: string; mode: string; display_name: string }>;
+  wallet_methods: CheckoutWallet[];
 };
 
 async function loadOptions(slug: string): Promise<Options | null> {
@@ -47,15 +49,18 @@ export default async function StoreCheckoutPage({
   const options = await loadOptions(slug);
   if (!options) notFound();
 
-  const statusByCode = new Map(providerStatuses().map((status) => [status.code, status]));
-  const enabledByCode = new Map(options.providers.map((provider) => [provider.code, provider]));
-  const providers: CheckoutProvider[] = configuredProviderCodes()
-    .filter((code) => enabledByCode.has(code))
-    .map((code) => {
-      const status = statusByCode.get(code)!;
-      const configured = enabledByCode.get(code)!;
-      return { code, label: configured.display_name || status.label, mode: configured.mode, simulation: status.simulation };
-    });
+  const providers: CheckoutProvider[] = options.providers
+    .filter((configured) => {
+      const entry = getCatalogEntry(configured.code);
+      return entry ? isProviderCheckoutEligible(entry) : false;
+    })
+    .map((configured) => ({
+      code: configured.code,
+      label: configured.display_name || getCatalogEntry(configured.code)?.name || configured.code,
+      mode: configured.mode,
+      simulation: configured.code === 'sandbox',
+    }));
+  const walletMethods = (options.wallet_methods ?? []) as CheckoutWallet[];
 
   const style = {
     '--store-primary': options.store.primary_color,
@@ -84,6 +89,7 @@ export default async function StoreCheckoutPage({
           catalog={options.catalog ?? []}
           shippingMethods={options.shipping_methods ?? []}
           providers={providers}
+          walletMethods={walletMethods}
         />
       </main>
       <footer className="shop-footer">

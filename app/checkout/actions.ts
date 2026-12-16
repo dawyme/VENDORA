@@ -3,13 +3,15 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { supabase } from '@/lib/supabase/server';
-import { configuredProviderCodes, getPaymentProvider, isPaymentProviderCode } from '@/lib/payments/registry';
+import { isPaymentProviderCode, resolvePaymentAdapter } from '@/lib/payments/registry';
+import { getCatalogEntry, isProviderCheckoutEligible } from '@/lib/payments/catalog';
 import { isSandboxEnabled } from '@/lib/payments/config';
 import { paymentServiceClient } from '@/lib/payments/server-client';
 import { buildSandboxPaymentEvent } from '@/lib/payments/providers/sandbox';
 import { processIncomingWebhook } from '@/lib/payments/webhook';
 import { sha256Hex } from '@/lib/payments/signature.mjs';
 import { validateCheckoutInput } from '@/lib/payments/validation';
+import type { PaymentProviderAdapter } from '@/lib/payments/types';
 
 function field(form: FormData, key: string): string {
   return String(form.get(key) ?? '').trim();
@@ -29,6 +31,9 @@ export async function createCheckoutSessionAction(form: FormData) {
     buyerName: field(form, 'buyer_name'),
     shippingMethodCode: field(form, 'shipping_method_code'),
     providerCode: field(form, 'provider_code'),
+    walletCode: field(form, 'wallet_code'),
+    flowType: field(form, 'flow_type'),
+    customerCountry: field(form, 'customer_country'),
     idempotencyKey: field(form, 'idempotency_key'),
     address: {
       line1: field(form, 'line1'),
@@ -42,12 +47,16 @@ export async function createCheckoutSessionAction(form: FormData) {
   const returnPath = `/s/${encodeURIComponent(storeSlug)}/checkout`;
   if (!parsed.ok) redirect(`${returnPath}?message=${encodeURIComponent(parsed.error)}`);
 
-  if (!isPaymentProviderCode(parsed.data.providerCode) || !configuredProviderCodes().includes(parsed.data.providerCode)) {
-    redirect(`${returnPath}?message=${encodeURIComponent('This payment method is not configured for this deployment.')}`);
+  if (!isPaymentProviderCode(parsed.data.providerCode)) {
+    redirect(`${returnPath}?message=${encodeURIComponent('Select a payment method.')}`);
+  }
+  const catalogEntry = getCatalogEntry(parsed.data.providerCode);
+  if (!catalogEntry || !isProviderCheckoutEligible(catalogEntry)) {
+    redirect(`${returnPath}?message=${encodeURIComponent('This payment method is not available for live checkout yet.')}`);
   }
 
   const client = await supabase();
-  const { data, error } = await client.rpc('create_checkout_session', {
+  const { data, error } = await client.rpc('create_checkout_session_with_wallet', {
     p_store_slug: parsed.data.storeSlug,
     p_items: parsed.data.items,
     p_buyer_email: parsed.data.buyerEmail,
@@ -56,6 +65,9 @@ export async function createCheckoutSessionAction(form: FormData) {
     p_shipping_method_code: parsed.data.shippingMethodCode,
     p_provider_code: parsed.data.providerCode,
     p_idempotency_key: parsed.data.idempotencyKey,
+    p_wallet_code: parsed.data.walletCode,
+    p_flow_type: parsed.data.flowType,
+    p_customer_country: parsed.data.customerCountry,
   });
 
   if (error || !data || typeof data !== 'object' || typeof (data as { checkout_token?: unknown }).checkout_token !== 'string') {
@@ -104,8 +116,21 @@ export async function startPaymentAction(form: FormData) {
     amount_minor: number;
     currency: string;
     mode: 'test' | 'live';
+    connection_id: string | null;
+    wallet_code: string | null;
+    flow_type: string | null;
+    customer_country: string | null;
   };
-  const adapter = getPaymentProvider(providerCode);
+  let adapter: PaymentProviderAdapter | null = null;
+  try {
+    adapter = await resolvePaymentAdapter({
+      code: providerCode,
+      connectionId: session.connection_id,
+      mode: session.mode,
+    });
+  } catch {
+    adapter = null;
+  }
   if (!adapter || !adapter.isConfigured()) {
     await failPaymentSession(session.payment_session_id, 'provider_not_configured', 'No verified payment provider is configured.');
     back(token, 'Payments are not configured for this store. No charge was made.');
@@ -118,6 +143,10 @@ export async function startPaymentAction(form: FormData) {
       amountMinor: session.amount_minor,
       currency: session.currency,
       mode: session.mode,
+      walletCode: session.wallet_code,
+      flowType: session.flow_type,
+      customerCountry: session.customer_country,
+      connectionId: session.connection_id,
     });
     const service = paymentServiceClient();
     const { error: attachError } = await service.rpc('attach_payment_provider_session', {
@@ -174,6 +203,10 @@ export async function simulateSandboxPaymentAction(form: FormData) {
       amount_minor: number;
       currency: string;
       status: string;
+      connection_id: string | null;
+      wallet_code: string | null;
+      flow_type: string | null;
+      customer_country: string | null;
     };
 
     const signed = buildSandboxPaymentEvent({
@@ -182,11 +215,19 @@ export async function simulateSandboxPaymentAction(form: FormData) {
       amountMinor: paymentSession.amount_minor,
       currency: paymentSession.currency,
       eventType: outcome === 'failed' ? 'sandbox.payment.failed' : 'sandbox.payment.succeeded',
+      connectionId: paymentSession.connection_id,
+      walletCode: paymentSession.wallet_code,
+      flowType: paymentSession.flow_type,
     });
     const result = await processIncomingWebhook('sandbox', signed.rawBody, new Headers({
       'content-type': 'application/json',
       'x-vendora-signature': signed.header,
-    }));
+    }), {
+      connectionId: paymentSession.connection_id,
+      walletCode: paymentSession.wallet_code,
+      flowType: paymentSession.flow_type,
+      providerMode: 'test',
+    });
     if (result.status !== 200) {
       redirect(`/checkout/${token}/sandbox?message=${encodeURIComponent('The simulated webhook could not be processed.')}`);
     }

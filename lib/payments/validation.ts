@@ -1,5 +1,6 @@
 import { isUuid, parsePriceToMinor } from '@/lib/commerce/primitives.mjs';
 import { validateShippingAddress } from '@/lib/commerce/validation';
+import { getCatalogEntry, isKnownProviderCode } from './catalog';
 
 export type CheckoutLine = { variant_id: string; quantity: number };
 
@@ -34,6 +35,9 @@ export function validateCheckoutInput(input: {
   buyerName: string;
   shippingMethodCode: string;
   providerCode: string;
+  walletCode?: string;
+  flowType?: string;
+  customerCountry?: string;
   idempotencyKey: string;
   address: { line1?: string; line2?: string; city?: string; region?: string; postal_code?: string; country?: string };
 }): {
@@ -45,6 +49,9 @@ export function validateCheckoutInput(input: {
     buyerName: string;
     shippingMethodCode: string;
     providerCode: string;
+    walletCode: string | null;
+    flowType: string | null;
+    customerCountry: string | null;
     idempotencyKey: string;
     shippingAddress: Record<string, string>;
   };
@@ -69,14 +76,25 @@ export function validateCheckoutInput(input: {
   const shippingMethodCode = input.shippingMethodCode.trim();
   if (!/^[a-z][a-z0-9_-]{0,59}$/.test(shippingMethodCode)) return { ok: false, error: 'Select a shipping method.' };
   const providerCode = input.providerCode.trim();
-  if (providerCode !== 'stripe' && providerCode !== 'sandbox') return { ok: false, error: 'Select a payment method.' };
+  if (!isKnownProviderCode(providerCode)) return { ok: false, error: 'Select a payment method.' };
+  const entry = getCatalogEntry(providerCode);
+  if (!entry || entry.integrationStatus === 'unavailable_or_discontinued') return { ok: false, error: 'This payment method is not available.' };
+  const walletCode = (input.walletCode ?? '').trim() || null;
+  const flowType = (input.flowType ?? '').trim() || null;
+  const customerCountry = (input.customerCountry ?? '').trim().toUpperCase() || null;
+  if (customerCountry && !/^[A-Z]{2}$/.test(customerCountry)) return { ok: false, error: 'Select a valid customer country.' };
+  if (walletCode) {
+    const wallet = getCatalogEntry(walletCode);
+    if (!wallet?.isWallet) return { ok: false, error: 'Select a valid external wallet.' };
+    if (!flowType || !wallet.flows.includes(flowType)) return { ok: false, error: 'Select a supported wallet flow.' };
+  }
   const idempotencyKey = input.idempotencyKey.trim();
   if (idempotencyKey.length < 8 || idempotencyKey.length > 160) {
     return { ok: false, error: 'Your checkout session expired. Reload the page and try again.' };
   }
   return {
     ok: true,
-    data: { storeSlug, items: items.value, buyerEmail, buyerName, shippingMethodCode, providerCode, idempotencyKey, shippingAddress: address.value },
+    data: { storeSlug, items: items.value, buyerEmail, buyerName, shippingMethodCode, providerCode, walletCode, flowType, customerCountry, idempotencyKey, shippingAddress: address.value },
   };
 }
 

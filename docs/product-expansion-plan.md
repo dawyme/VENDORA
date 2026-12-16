@@ -78,7 +78,7 @@ The current additive tranche reconciles the platform migration filename to the e
 
 ## Phase 4 scope confirmation and implementation update (2026-12-15)
 
-The README seven-phase roadmap remains the source of truth: Phase 4 is **Payments, fulfilment workflows and reconciliation**; Phase 5 is the central multi-vendor marketplace; Phase 6 is supplier integrations, marketing and business automation; Phase 7 is global commerce, AI and production-readiness work. This branch implements Phase 4 only and does not invent a replacement roadmap.
+The README seven-phase roadmap remains the source of truth: Phase 4 is **Payments, universal multi-provider/external-wallet support, fulfilment workflows and reconciliation**; Phase 5 is the central multi-vendor marketplace; Phase 6 is supplier integrations, marketing and business automation; Phase 7 is global commerce, AI and production-readiness work. This branch implements Phase 4 only and does not invent a replacement roadmap.
 
 ### Delivered in Phase 4
 

@@ -29,6 +29,22 @@ export function hasPaymentServiceCredentials(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
+/** Merchant-scoped credentials are encrypted with a server-only 32-byte key. */
+export function hasCredentialEncryptionKey(): boolean {
+  const raw = process.env.PAYMENT_CREDENTIALS_ENCRYPTION_KEY?.trim();
+  if (!raw) return false;
+  try {
+    return Buffer.from(raw, 'base64').length === 32;
+  } catch {
+    return false;
+  }
+}
+
+/** Live mode is never inferred from a deployment URL alone. */
+export function liveProviderModeAllowed(): boolean {
+  return process.env.VENDORA_ALLOW_LIVE_PROVIDERS === 'true' && hasCredentialEncryptionKey();
+}
+
 export function canonicalSiteOrigin(): string | null {
   try {
     return siteOrigin();

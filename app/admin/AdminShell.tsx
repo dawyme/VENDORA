@@ -18,6 +18,7 @@ const adminNav = [
   ] },
   { section: 'MONEY & COMMERCE', items: [
     { label: 'Payments', href: '/admin/finance', icon: '＄' },
+    { label: 'Provider directory', href: '/admin/providers', icon: '◈' },
     { label: 'Transactions', href: '/admin/finance', icon: '⇄' },
     { label: 'Financial audit', href: '/admin/finance/audit', icon: '≋' },
     { label: 'Commissions', href: '/admin/capabilities/commissions', icon: '%' },

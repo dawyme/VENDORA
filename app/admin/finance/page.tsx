@@ -53,7 +53,7 @@ export default async function AdminFinancePage({ searchParams }: { searchParams:
   const orders = (ordersResult.data ?? []) as PlatformOrder[];
   const transactions = (transactionsResult.data ?? []) as PlatformTransaction[];
   const webhooks = (webhooksResult.data ?? []) as PlatformWebhookEvent[];
-  const deployments = providerStatuses();
+  const deployments = providerStatuses().filter((status) => ['stripe', 'sandbox', 'wipay'].includes(status.code));
 
   return (
     <>
@@ -88,7 +88,7 @@ export default async function AdminFinancePage({ searchParams }: { searchParams:
         </section>
 
         <section className="admin-panel">
-          <div className="admin-panel-heading"><div><span className="admin-eyebrow">DEPLOYMENT & TENANTS</span><h2>Payment-provider status</h2></div><span className="quiet-badge">NO SECRET VALUES SHOWN</span></div>
+          <div className="admin-panel-heading"><div><span className="admin-eyebrow">DEPLOYMENT & TENANTS</span><h2>Payment-provider status</h2></div><span className="quiet-badge"><Link href="/admin/providers">FULL DIRECTORY ↗</Link></span></div>
           <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>ADAPTER</th><th>READY</th><th>REQUIREMENT</th></tr></thead><tbody>
             {deployments.map((status) => <tr key={status.code}>
               <td><strong>{status.label}</strong><small>{status.simulation ? 'Non-live simulator' : 'Real provider path'}</small></td>

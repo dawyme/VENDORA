@@ -1,0 +1,3035 @@
+[
+  {
+    "code": "wipay",
+    "name": "WiPay",
+    "kind": "gateway",
+    "region": "caribbean",
+    "merchantCountries": [
+      "BB",
+      "GD",
+      "GY",
+      "JM",
+      "TT"
+    ],
+    "customerCountries": [
+      "BB",
+      "GD",
+      "GY",
+      "JM",
+      "TT"
+    ],
+    "currencies": [
+      "TTD",
+      "JMD",
+      "BBD",
+      "USD"
+    ],
+    "methods": [
+      "card"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "provider_portal",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "public_shared",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "wipay_hosted_redirect",
+    "webhookProfile": "none",
+    "sessionProfile": "wipay_hosted_redirect",
+    "docsUrl": "https://wipaycaribbean.com/developers/apis",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Verified WiPay Business account and private API key.",
+    "dependencies": "Public hosted redirect sandbox exists, but official docs provide no server-verifiable payment webhook. Merchant-specific WAPI/status credentials are required before an order can be marked paid; browser redirect hash alone is not payment proof.",
+    "notes": "Official public sandbox account 1234567890 and hash key 123 exist, but no merchant-specific sandbox credentials were supplied in this session.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "paywise",
+    "name": "PayWise",
+    "kind": "e_money_issuer",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "wallet",
+      "qr",
+      "card"
+    ],
+    "flows": [
+      "qr",
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "partnership",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://paywise.co/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial API/merchant agreement required.",
+    "dependencies": "Official merchant API docs and sandbox credentials were not publicly available for this implementation.",
+    "notes": "Fully registered EMI effective 2023-09-01; PSP registered 2019-03-13.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "pesh",
+    "name": "PESH",
+    "kind": "e_money_issuer",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://www.peshmoney.com/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial API/merchant agreement required.",
+    "dependencies": "No public merchant checkout API or sandbox credentials found.",
+    "notes": "Fully registered EMI effective 2023-09-01.",
+    "isWallet": true,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "tstt_paypr",
+    "name": "TSTT PAYPR",
+    "kind": "e_money_issuer",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://www.tstt.co.tt/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial API/merchant agreement required.",
+    "dependencies": "No public merchant checkout API or sandbox credentials found.",
+    "notes": "Fully registered EMI effective 2023-09-01.",
+    "isWallet": true,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "wam",
+    "name": "WAM",
+    "kind": "e_money_issuer",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://wam.money/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial API/merchant agreement required.",
+    "dependencies": "No public merchant checkout API or sandbox credentials found.",
+    "notes": "Fully registered EMI effective 2025-11-07.",
+    "isWallet": true,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "widit",
+    "name": "WIDiT",
+    "kind": "e_money_issuer",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://massyremittance.com/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial API/merchant agreement required.",
+    "dependencies": "No public merchant checkout API or sandbox credentials found.",
+    "notes": "Fully registered EMI effective 2025-03-03.",
+    "isWallet": true,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "convenience_pay",
+    "name": "Convenience Pay",
+    "kind": "e_money_issuer",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://conveniencepay.co/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial API/merchant agreement required.",
+    "dependencies": "No public merchant checkout API or sandbox credentials found.",
+    "notes": "Fully registered EMI effective 2026-12-03; PSP/EMI registration June 2026.",
+    "isWallet": true,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "bill_express",
+    "name": "Bill Express",
+    "kind": "bill_payment_psp",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "bill_payment"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://tt.gkmsonline.com/bill-payment/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial bill-payment integration required.",
+    "dependencies": "Not an online cart payment gateway; no public checkout API found.",
+    "notes": "Full PSP registered 2026-08-01; previously a Bill Payment Service Provider.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "via",
+    "name": "VIA",
+    "kind": "payment_psp",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "voucher",
+      "bill_payment"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://www.brightstarlottery.com/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial integration agreement required.",
+    "dependencies": "No public e-commerce checkout API found.",
+    "notes": "PSP registration continued to Brightstar Lottery Cyprus Limited 2025-09-02.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "republic_endcash",
+    "name": "Republic Bank Endcash",
+    "kind": "bank_wallet",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "deep_link"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://republictt.com/personal/endcash",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Republic Bank merchant onboarding required.",
+    "dependencies": "No public merchant checkout API or sandbox credentials found.",
+    "notes": "Approved by CBTT under New Product Guidelines for commercial banks.",
+    "isWallet": true,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "republic_epay",
+    "name": "Republic EPay",
+    "kind": "bank_gateway",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD",
+      "USD"
+    ],
+    "methods": [
+      "card",
+      "payment_link"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://republictt.com/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Bank merchant account and gateway approval required.",
+    "dependencies": "Official API docs and sandbox access are not publicly documented.",
+    "notes": "Hosted processing/payment links; integration details require bank approval.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "first_citizens_ecommerce",
+    "name": "First Citizens e-Commerce",
+    "kind": "bank_gateway",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD",
+      "USD"
+    ],
+    "methods": [
+      "card"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://www.firstcitizenstt.com/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Bank merchant account and gateway approval required.",
+    "dependencies": "Official API docs and sandbox access are not publicly documented.",
+    "notes": "Local bank e-commerce gateway; sometimes delivered through Powertranz/FAC.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "powertranz_fac",
+    "name": "Powertranz / First Atlantic Commerce",
+    "kind": "gateway",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT",
+      "BB",
+      "JM",
+      "BS",
+      "KY"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "TTD",
+      "USD",
+      "JMD",
+      "BBD"
+    ],
+    "methods": [
+      "card",
+      "3ds"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "hmac_sha256_hex_raw",
+    "sessionProfile": "none",
+    "docsUrl": "https://powertranz.com/developers",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Qualified merchant/software-provider access; bank merchant account usually required.",
+    "dependencies": "Powertranz API documentation and sandbox are available only after contacting the provider.",
+    "notes": "Official developer page confirms qualified-access docs and sandbox.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "scotia_ecomplus",
+    "name": "Scotiabank eCom+",
+    "kind": "bank_gateway",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD",
+      "USD"
+    ],
+    "methods": [
+      "card"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://www.scotiabank.com/tt/en/personal.html",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Scotiabank merchant account and gateway approval required.",
+    "dependencies": "No public API docs found.",
+    "notes": "Additional local bank gateway observed in the T&T market.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "surepay",
+    "name": "SurePay",
+    "kind": "bill_payment_psp",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "bill_payment"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "unavailable_or_discontinued",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://surepaybills.com/home-trinidad/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Not available for new integrations.",
+    "dependencies": "CBTT reports operations ceased 2025-03-15; de-registration ongoing.",
+    "notes": "Kept in directory to prevent accidental re-activation.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "mycash_tt",
+    "name": "MyCash T&T",
+    "kind": "e_money_issuer",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "wallet"
+    ],
+    "flows": [
+      "app_switch"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "unavailable_or_discontinued",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Not available.",
+    "dependencies": "Provisional EMI registration surrendered/revoked in 2024.",
+    "notes": "Historical record only; do not display as available.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "yooz",
+    "name": "YOOZ",
+    "kind": "gateway",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD",
+      "USD"
+    ],
+    "methods": [
+      "card",
+      "wallet"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://yooz.com/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial partnership required.",
+    "dependencies": "No authorized API docs or credentials supplied.",
+    "notes": "Additional regional aggregator observed in market commentary; not independently verified here.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "infolink_linx",
+    "name": "Infolink / LINX / ACH",
+    "kind": "payment_system_operator",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "interbank"
+    ],
+    "flows": [
+      "bank_transfer"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "unavailable_or_discontinued",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://infolink.co.tt/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Not a merchant checkout API.",
+    "dependencies": "Interbank operator; direct integration requires bank participation.",
+    "notes": "Listed by CBTT as the licensed interbank payment system operator.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "stripe",
+    "name": "Stripe",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "AU",
+      "AT",
+      "BE",
+      "BR",
+      "BG",
+      "CA",
+      "HR",
+      "CY",
+      "CZ",
+      "DK",
+      "EE",
+      "FI",
+      "FR",
+      "DE",
+      "GI",
+      "GR",
+      "HK",
+      "HU",
+      "IE",
+      "IT",
+      "JP",
+      "LV",
+      "LI",
+      "LT",
+      "LU",
+      "MY",
+      "MT",
+      "MX",
+      "NL",
+      "NZ",
+      "NO",
+      "PL",
+      "PT",
+      "RO",
+      "SG",
+      "SK",
+      "SI",
+      "ZA",
+      "ES",
+      "SE",
+      "CH",
+      "TH",
+      "AE",
+      "GB",
+      "US"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "CAD",
+      "AUD",
+      "TTD"
+    ],
+    "methods": [
+      "card",
+      "wallet",
+      "bank_transfer"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "stripe_checkout",
+    "webhookProfile": "stripe_hmac_timestamp",
+    "sessionProfile": "stripe_checkout",
+    "docsUrl": "https://stripe.com/docs/webhooks",
+    "regulatoryUrl": "https://stripe.com/global",
+    "onboarding": "Stripe account in a supported country; API and webhook secrets.",
+    "dependencies": "STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET, or encrypted merchant credentials, are required.",
+    "notes": "Not available to TT-registered merchants on Stripe global availability list; TT recipients are supported for payouts only.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "paypal",
+    "name": "PayPal",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "CAD",
+      "AUD",
+      "TTD"
+    ],
+    "methods": [
+      "wallet",
+      "card",
+      "apm"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "paypal_orders_v2",
+    "webhookProfile": "paypal_verify_api",
+    "sessionProfile": "paypal_orders_v2",
+    "docsUrl": "https://developer.paypal.com/docs/api/orders/v2/",
+    "regulatoryUrl": "https://www.paypal.com/tt/webapps/mpp/merchant",
+    "onboarding": "PayPal Business account; REST app client ID/secret and webhook ID.",
+    "dependencies": "Webhook verification uses PayPal verify-webhook-signature API; merchant-specific credentials required.",
+    "notes": "PayPal TT merchant pages confirm business availability and 200+ markets / 25 currencies.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "adyen",
+    "name": "Adyen",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "card",
+      "wallet",
+      "apm"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "adyen_hmac",
+    "sessionProfile": "none",
+    "docsUrl": "https://docs.adyen.com/development-resources/webhooks/secure-webhooks/verify-hmac-signatures",
+    "regulatoryUrl": "",
+    "onboarding": "Adyen merchant account, API key, merchant account and HMAC key.",
+    "dependencies": "Commercial approval and payment-method enablement required.",
+    "notes": "Official docs define HMAC-SHA256 webhook verification.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "checkout_com",
+    "name": "Checkout.com",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "card",
+      "wallet",
+      "apm"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "hmac_sha256_hex_raw",
+    "sessionProfile": "none",
+    "docsUrl": "https://www.checkout.com/docs/developer-resources/event-notifications/receive-webhooks",
+    "regulatoryUrl": "",
+    "onboarding": "Checkout.com sandbox/live secret key and separate webhook signature key.",
+    "dependencies": "Session creation adapter remains under development; verified webhook profile is implemented.",
+    "notes": "Cko-Signature is HMAC-SHA256 hex over the raw body; replay protection relies on event-id dedupe.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "braintree",
+    "name": "Braintree",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "TTD"
+    ],
+    "methods": [
+      "card",
+      "wallet"
+    ],
+    "flows": [
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "under_development",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.paypal.com/braintree/articles/get-started/try-it-out",
+    "regulatoryUrl": "",
+    "onboarding": "Braintree sandbox and production account; country selection affects features.",
+    "dependencies": "Official SDK webhook parsing required; no raw HMAC profile implemented yet.",
+    "notes": "Sandbox is separate from production; TTD appears in Braintree currency reference.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "worldpay",
+    "name": "Worldpay",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "card",
+      "apm"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "hmac_sha256_base64_raw",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.worldpay.com/products/events",
+    "regulatoryUrl": "",
+    "onboarding": "Implementation Manager enables webhooks; HTTPS endpoint and HMAC/certificate validation.",
+    "dependencies": "Commercial implementation manager required.",
+    "notes": "Official event docs recommend certificate or HMAC signature verification.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "twocheckout_verifone",
+    "name": "2Checkout / Verifone",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "card",
+      "apm"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://verifone.cloud/docs/2checkout/API-Integration/Webhooks/06Instant_Payment_Notification_IPN/IPN-parameters",
+    "regulatoryUrl": "",
+    "onboarding": "Merchant Control Panel secret word and IPN configuration.",
+    "dependencies": "MD5 IPN hash deprecated; SHA2/SHA3-256 signature required.",
+    "notes": "Official docs define SIGNATURE_SHA2_256 and SIGNATURE_SHA3_256.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "airwallex",
+    "name": "Airwallex",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "AU",
+      "CA",
+      "CN",
+      "HK",
+      "JP",
+      "NL",
+      "NZ",
+      "SG",
+      "GB",
+      "US"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "CNY",
+      "AUD",
+      "SGD",
+      "HKD"
+    ],
+    "methods": [
+      "card",
+      "wallet",
+      "apm"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "hmac_sha256_base64_raw",
+    "sessionProfile": "none",
+    "docsUrl": "https://www.airwallex.com/docs/developer-tools/webhooks/webhooks-overview",
+    "regulatoryUrl": "",
+    "onboarding": "Sandbox account, client ID, API key and webhook secret.",
+    "dependencies": "Native API checkout requires PCI DSS enablement; hosted payment page is default.",
+    "notes": "Official docs require HMAC verification and stable event-id idempotency.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "nuvei",
+    "name": "Nuvei",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "card",
+      "apm"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "nuvei_checksum",
+    "sessionProfile": "none",
+    "docsUrl": "https://docs.nuvei.com/documentation/additional-links/rest-2-0/integration/webhooks/",
+    "regulatoryUrl": "",
+    "onboarding": "Nuvei merchantId, siteId, secret key and DMN URL configuration.",
+    "dependencies": "REST 2.0 webhook shared secret or legacy DMN checksum required.",
+    "notes": "Official docs define HMAC-SHA256 digest with timestamp replay check.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "rapyd",
+    "name": "Rapyd",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "card",
+      "wallet",
+      "bank_transfer",
+      "cash"
+    ],
+    "flows": [
+      "redirect",
+      "embedded",
+      "qr"
+    ],
+    "refundSupport": "provider_specific",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "rapyd_hmac",
+    "sessionProfile": "none",
+    "docsUrl": "https://docs.rapyd.net/en/webhook-authentication.html",
+    "regulatoryUrl": "",
+    "onboarding": "Rapyd Client Portal access key and secret key.",
+    "dependencies": "Webhook signature formula uses URL path, salt, timestamp, access key, secret key and body.",
+    "notes": "Official docs require exact raw body without whitespace changes.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "dlocal",
+    "name": "dLocal",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "BR",
+      "AR",
+      "MX",
+      "CO",
+      "CL",
+      "PE",
+      "UY",
+      "EC",
+      "DO",
+      "CR",
+      "PA",
+      "GT",
+      "HN",
+      "NI",
+      "SV",
+      "BO",
+      "PY",
+      "IN",
+      "ID",
+      "MY",
+      "PH",
+      "TH",
+      "VN",
+      "BD",
+      "PK",
+      "JP",
+      "ZA",
+      "NG",
+      "KE",
+      "EG",
+      "MA",
+      "GH",
+      "TZ",
+      "UG",
+      "RW",
+      "SN",
+      "CI",
+      "CM",
+      "AE",
+      "SA",
+      "QA",
+      "OM",
+      "JO",
+      "BH",
+      "ZW",
+      "TR"
+    ],
+    "currencies": [
+      "USD",
+      "BRL",
+      "ARS",
+      "MXN",
+      "COP",
+      "CLP",
+      "PEN",
+      "UYU",
+      "INR",
+      "IDR",
+      "MYR",
+      "PHP",
+      "THB",
+      "VND",
+      "ZAR",
+      "NGN",
+      "KES",
+      "EGP",
+      "MAD",
+      "AED",
+      "SAR",
+      "TRY"
+    ],
+    "methods": [
+      "card",
+      "wallet",
+      "bank_transfer",
+      "cash",
+      "qr"
+    ],
+    "flows": [
+      "redirect",
+      "direct",
+      "qr"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "hmac_sha256_hex_raw",
+    "sessionProfile": "none",
+    "docsUrl": "https://docs.dlocal.com/docs/make-a-test-payment",
+    "regulatoryUrl": "",
+    "onboarding": "dLocal account and sandbox API credentials.",
+    "dependencies": "HMAC-SHA256 request signing; webhook final status is authoritative.",
+    "notes": "Official docs provide status-code simulation for PAID, REJECTED and ERROR.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "fiserv",
+    "name": "Fiserv / CardPointe",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "US",
+      "CA",
+      "GB",
+      "IE"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "CAD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "card",
+      "ach"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.fiserv.com/product/CardPointe/docs/documentation/E-CommercePayments.md/",
+    "regulatoryUrl": "",
+    "onboarding": "CardPointe sandbox merchant ID and credentials.",
+    "dependencies": "Hosted payment page webhook does not publish a standard raw-body signature profile.",
+    "notes": "Official docs describe sandbox HPP and webhook transaction data.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "authorize_net",
+    "name": "Authorize.Net",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "US",
+      "CA",
+      "GB",
+      "AU",
+      "NZ"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "CAD",
+      "GBP",
+      "EUR",
+      "AUD"
+    ],
+    "methods": [
+      "card",
+      "ach"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "authorizenet_hmac",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.authorize.net/api/reference/features/webhooks.html",
+    "regulatoryUrl": "",
+    "onboarding": "Sandbox API Login ID, Transaction Key and Signature Key.",
+    "dependencies": "Webhooks REST API requires a configured Signature Key.",
+    "notes": "Official docs require HMAC signature validation with the Signature Key.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "fygaro",
+    "name": "Fygaro",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "TT",
+      "PA",
+      "CR",
+      "DO",
+      "GT",
+      "HN",
+      "NI",
+      "SV",
+      "MX",
+      "CO",
+      "PE",
+      "AR",
+      "CL",
+      "BR"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "TTD",
+      "CRC",
+      "DOP",
+      "GTQ",
+      "HNL",
+      "NIO",
+      "MXN",
+      "COP",
+      "PEN",
+      "ARS",
+      "CLP",
+      "BRL"
+    ],
+    "methods": [
+      "card",
+      "payment_link"
+    ],
+    "flows": [
+      "redirect",
+      "qr"
+    ],
+    "refundSupport": "provider_specific",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "stripe_hmac_timestamp",
+    "sessionProfile": "none",
+    "docsUrl": "https://help.fygaro.com/en-us/article/payment-button-hook-1wkui1k/",
+    "regulatoryUrl": "",
+    "onboarding": "Fygaro account, API public key, secret key and Hook URL.",
+    "dependencies": "Hook verification uses Fygaro-Signature t=...,v1=... HMAC-SHA256; JWT payment links require Pro plan.",
+    "notes": "Official helpdesk docs define raw-body signature and ±300s replay check.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "payoneer_checkout",
+    "name": "Payoneer Checkout",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "US",
+      "HK"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "card",
+      "wallet"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "partnership",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://payoneer.com/developers",
+    "regulatoryUrl": "",
+    "onboarding": "Eligible US or Hong Kong entity; Payoneer partnership and Stripe-powered onboarding.",
+    "dependencies": "Not available to TT entities; commercial approval required.",
+    "notes": "Payoneer developer platform also covers payouts and collections, which are not customer checkout wallets.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "square",
+    "name": "Square",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "US",
+      "CA",
+      "AU",
+      "GB",
+      "IE",
+      "FR",
+      "ES",
+      "JP"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "CAD",
+      "AUD",
+      "GBP",
+      "EUR",
+      "JPY"
+    ],
+    "methods": [
+      "card",
+      "wallet"
+    ],
+    "flows": [
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "under_development",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.squareup.com/docs",
+    "regulatoryUrl": "",
+    "onboarding": "Square developer account and application ID.",
+    "dependencies": "Needed for Cash App Pay token processing; not separately implemented.",
+    "notes": "Additional legitimate processor discovered while assessing Cash App Pay.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "paysafe",
+    "name": "Paysafe / Skrill / Neteller",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "wallet",
+      "card"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "provider_specific",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "partnership",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "hmac_sha256_base64_raw",
+    "sessionProfile": "none",
+    "docsUrl": "https://docs.paysafe.com/docs/embedded-wallets/webhooks/overview",
+    "regulatoryUrl": "",
+    "onboarding": "Paysafe embedded-wallet commercial agreement and HMAC secret.",
+    "dependencies": "Partnership required; Skrill/Neteller are not consumer checkout wallets for arbitrary TT merchants.",
+    "notes": "Official docs define HMAC-SHA256 Base64 webhook signatures and idempotent handling.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "antom_alipayplus",
+    "name": "Antom / Alipay+",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "SG",
+      "HK",
+      "US",
+      "GB",
+      "EEA",
+      "JP",
+      "MY",
+      "CN"
+    ],
+    "customerCountries": [
+      "CN",
+      "HK",
+      "MY",
+      "PH",
+      "TH",
+      "ID"
+    ],
+    "currencies": [
+      "CNY",
+      "HKD",
+      "MYR",
+      "PHP",
+      "THB",
+      "IDR",
+      "BRL",
+      "USD"
+    ],
+    "methods": [
+      "wallet",
+      "qr",
+      "bank_transfer"
+    ],
+    "flows": [
+      "redirect",
+      "qr",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "partnership",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://global.alipay.com/docs/ac/antomop/alipay_cn",
+    "regulatoryUrl": "",
+    "onboarding": "Antom merchant onboarding and payment-method enablement.",
+    "dependencies": "Partnership and per-method enablement required; server-side notifyPayment is authoritative.",
+    "notes": "Aggregates Alipay, AlipayHK, Touch n Go, GCash, TrueMoney and other Asian wallets.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "ebanx",
+    "name": "EBANX",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "BR",
+      "MX",
+      "CO",
+      "AR",
+      "CL",
+      "PE",
+      "EC",
+      "BO",
+      "PY",
+      "UY"
+    ],
+    "currencies": [
+      "USD",
+      "BRL",
+      "MXN",
+      "COP",
+      "ARS",
+      "CLP",
+      "PEN"
+    ],
+    "methods": [
+      "card",
+      "bank_transfer",
+      "cash",
+      "wallet"
+    ],
+    "flows": [
+      "redirect",
+      "qr"
+    ],
+    "refundSupport": "provider_specific",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "partnership",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://www.ebanx.com/business/en/developers",
+    "regulatoryUrl": "",
+    "onboarding": "EBANX merchant agreement and integration key.",
+    "dependencies": "Additional regional processor discovered; no authorized API access supplied.",
+    "notes": "Listed for coverage assessment only.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "payu",
+    "name": "PayU",
+    "kind": "gateway",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "IN",
+      "PL",
+      "CZ",
+      "RO",
+      "HU",
+      "TR",
+      "ZA",
+      "CO",
+      "BR",
+      "MX",
+      "AR",
+      "CL",
+      "PE"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "INR",
+      "PLN",
+      "CZK",
+      "RON",
+      "HUF",
+      "TRY",
+      "ZAR",
+      "COP",
+      "BRL",
+      "MXN",
+      "ARS",
+      "CLP",
+      "PEN"
+    ],
+    "methods": [
+      "card",
+      "bank_transfer",
+      "wallet"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developers.payu.com/",
+    "regulatoryUrl": "",
+    "onboarding": "Regional PayU merchant account.",
+    "dependencies": "Additional regional processor discovered; no authorized API access supplied.",
+    "notes": "Listed for coverage assessment only.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "paypal_wallet",
+    "name": "PayPal Wallet",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "CAD",
+      "AUD",
+      "TTD"
+    ],
+    "methods": [
+      "wallet"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "awaiting_credentials",
+    "adapterProfile": "paypal_orders_v2",
+    "webhookProfile": "paypal_verify_api",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.paypal.com/docs/integration/direct/webhooks/",
+    "regulatoryUrl": "https://www.paypal.com/tt/webapps/mpp/merchant",
+    "onboarding": "PayPal Business account and REST credentials.",
+    "dependencies": "Requires the PayPal gateway connection; wallet is external, not VENDORA stored value.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "paypal"
+    ]
+  },
+  {
+    "code": "apple_pay",
+    "name": "Apple Pay",
+    "kind": "card_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "CAD",
+      "AUD"
+    ],
+    "methods": [
+      "wallet",
+      "card_token"
+    ],
+    "flows": [
+      "embedded",
+      "app_switch"
+    ],
+    "refundSupport": "processor_dependent",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.apple.com/apple-pay/planning/",
+    "regulatoryUrl": "",
+    "onboarding": "Apple Developer Program, Merchant ID, Payment Processing Certificate, domain verification and a supporting PSP.",
+    "dependencies": "Wallet token must be decrypted/processed by an eligible gateway; not a standalone acquirer.",
+    "notes": "Merchants can accept where their PSP supports Apple Pay; do not assume TT card issuer coverage.",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "stripe",
+      "adyen",
+      "checkout_com",
+      "braintree",
+      "worldpay",
+      "airwallex",
+      "nuvei"
+    ]
+  },
+  {
+    "code": "google_pay",
+    "name": "Google Pay",
+    "kind": "card_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "CAD",
+      "AUD"
+    ],
+    "methods": [
+      "wallet",
+      "card_token"
+    ],
+    "flows": [
+      "embedded",
+      "app_switch"
+    ],
+    "refundSupport": "processor_dependent",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developers.google.com/pay/api",
+    "regulatoryUrl": "",
+    "onboarding": "Google Pay & Wallet Console, supported processor/gateway, production access approval.",
+    "dependencies": "Wallet token must be processed by a participating PSP; direct integration requires PCI DSS.",
+    "notes": "Google Pay API is available worldwide but merchant production access and processor support are separate gates.",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "stripe",
+      "adyen",
+      "checkout_com",
+      "braintree",
+      "worldpay",
+      "airwallex",
+      "nuvei",
+      "dlocal"
+    ]
+  },
+  {
+    "code": "amazon_pay",
+    "name": "Amazon Pay",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "US",
+      "GB",
+      "AT",
+      "BE",
+      "CY",
+      "DK",
+      "FR",
+      "DE",
+      "HU",
+      "IE",
+      "IT",
+      "JP",
+      "LU",
+      "NL",
+      "PT",
+      "ES",
+      "SE",
+      "CH"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY"
+    ],
+    "methods": [
+      "wallet"
+    ],
+    "flows": [
+      "redirect",
+      "embedded"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "unavailable_or_discontinued",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://pay.amazon.com/help/201810860",
+    "regulatoryUrl": "",
+    "onboarding": "Amazon Payments merchant account in an eligible establishment country.",
+    "dependencies": "Not available to TT-established merchants on official country list; no sandbox credentials supplied.",
+    "notes": "External wallet; not VENDORA stored value.",
+    "isWallet": true,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "skrill",
+    "name": "Skrill",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "wallet"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "provider_specific",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://docs.paysafe.com/docs/embedded-wallets/webhooks/overview",
+    "regulatoryUrl": "",
+    "onboarding": "Paysafe/Skrill commercial merchant agreement.",
+    "dependencies": "Partnership required; no public self-serve checkout API for this implementation.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "paysafe"
+    ]
+  },
+  {
+    "code": "neteller",
+    "name": "Neteller",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "wallet"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "provider_specific",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://docs.paysafe.com/docs/embedded-wallets/webhooks/overview",
+    "regulatoryUrl": "",
+    "onboarding": "Paysafe/Neteller commercial merchant agreement.",
+    "dependencies": "Partnership required; no public self-serve checkout API for this implementation.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "paysafe"
+    ]
+  },
+  {
+    "code": "wise",
+    "name": "Wise",
+    "kind": "payout_platform",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "methods": [
+      "bank_transfer"
+    ],
+    "flows": [
+      "bank_transfer"
+    ],
+    "refundSupport": "transfer_reversal",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "unavailable_or_discontinued",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://docs.wise.com/api-reference",
+    "regulatoryUrl": "",
+    "onboarding": "Wise Platform API credentials and OAuth client credentials.",
+    "dependencies": "Wise Platform is a payments/payouts infrastructure API, not a customer checkout wallet for VENDORA.",
+    "notes": "Explicitly not presented as an e-wallet payment button.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "revolut_pay",
+    "name": "Revolut Pay",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "GB",
+      "EEA",
+      "US",
+      "AU",
+      "SG",
+      "JP"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "AUD",
+      "SGD",
+      "JPY"
+    ],
+    "methods": [
+      "wallet",
+      "card"
+    ],
+    "flows": [
+      "redirect",
+      "embedded",
+      "app_switch"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.revolut.com/docs/guides/merchant/get-started",
+    "regulatoryUrl": "",
+    "onboarding": "Revolut Business Merchant account, KYM review, Public/Secret API keys.",
+    "dependencies": "Official webhook docs recommend ORDER_COMPLETED and IP allowlisting; no shared-secret HMAC profile implemented yet.",
+    "notes": "Sandbox available; production requires KYM review.",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "revolut_pay_gateway"
+    ]
+  },
+  {
+    "code": "alipay",
+    "name": "Alipay",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "SG",
+      "HK",
+      "US",
+      "GB",
+      "EEA",
+      "JP",
+      "MY",
+      "CN"
+    ],
+    "customerCountries": [
+      "CN"
+    ],
+    "currencies": [
+      "CNY"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "redirect",
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://global.alipay.com/docs/ac/antomop/alipay_cn",
+    "regulatoryUrl": "",
+    "onboarding": "Antom merchant onboarding and Alipay enablement.",
+    "dependencies": "Redirect/QR flow; server-side notifyPayment must be used, not browser return.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "antom_alipayplus"
+    ]
+  },
+  {
+    "code": "wechat_pay",
+    "name": "WeChat Pay",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "CN"
+    ],
+    "currencies": [
+      "CNY",
+      "HKD",
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY",
+      "CAD",
+      "AUD",
+      "SGD",
+      "THB"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "provider_specific",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://pay.weixin.qq.com/index.php/public/wechatpay_en/",
+    "regulatoryUrl": "",
+    "onboarding": "Weixin Pay Global merchant onboarding / approved service provider.",
+    "dependencies": "QR and in-app flows; no authorized merchant credentials supplied.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "antom_alipayplus"
+    ]
+  },
+  {
+    "code": "cash_app_pay",
+    "name": "Cash App Pay",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "US"
+    ],
+    "customerCountries": [
+      "US"
+    ],
+    "currencies": [
+      "USD"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "processor_dependent",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "partnership",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "generic_hmac_webhook",
+    "webhookProfile": "hmac_sha256_hex_raw",
+    "sessionProfile": "none",
+    "docsUrl": "https://developers.cash.app/cash-app-pay-partner-api/guides/technical-guides/webhooks/webhooks-overview-part-1",
+    "regulatoryUrl": "",
+    "onboarding": "Cash App Pay Partner Engineering credentials or Square seller account; domain allowlisting.",
+    "dependencies": "US-only buyers/merchants; HMAC-SHA256 signed webhooks and event-id idempotency.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "square",
+      "cash_app_partner_api"
+    ]
+  },
+  {
+    "code": "venmo",
+    "name": "Venmo",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "US"
+    ],
+    "customerCountries": [
+      "US"
+    ],
+    "currencies": [
+      "USD"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "unavailable_or_discontinued",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.paypal.com/docs/checkout/pay-with-venmo/",
+    "regulatoryUrl": "",
+    "onboarding": "US PayPal Business account and JavaScript SDK integration.",
+    "dependencies": "US merchants and US consumers only; sandbox not fully supported.",
+    "notes": "External wallet; not available to TT merchants under official eligibility.",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "paypal"
+    ]
+  },
+  {
+    "code": "samsung_wallet",
+    "name": "Samsung Wallet",
+    "kind": "card_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "AU",
+      "BR",
+      "CA",
+      "CN",
+      "DK",
+      "FI",
+      "FR",
+      "DE",
+      "HK",
+      "IN",
+      "IT",
+      "KZ",
+      "KW",
+      "MY",
+      "NO",
+      "OM",
+      "PL",
+      "PT",
+      "QA",
+      "SA",
+      "SG",
+      "ZA",
+      "KR",
+      "ES",
+      "CH",
+      "TW",
+      "AE",
+      "GB",
+      "US",
+      "VN"
+    ],
+    "customerCountries": [
+      "AU",
+      "BR",
+      "CA",
+      "CN",
+      "DK",
+      "FI",
+      "FR",
+      "DE",
+      "HK",
+      "IN",
+      "IT",
+      "KZ",
+      "KW",
+      "MY",
+      "NO",
+      "OM",
+      "PL",
+      "PT",
+      "QA",
+      "SA",
+      "SG",
+      "ZA",
+      "KR",
+      "ES",
+      "CH",
+      "TW",
+      "AE",
+      "GB",
+      "US",
+      "VN"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "AUD",
+      "CAD",
+      "SGD",
+      "KRW",
+      "INR",
+      "BRL",
+      "ZAR",
+      "AED",
+      "SAR"
+    ],
+    "methods": [
+      "wallet",
+      "card_token"
+    ],
+    "flows": [
+      "embedded",
+      "app_switch"
+    ],
+    "refundSupport": "processor_dependent",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.samsung.com/pay/merchant/introduction/country-and-device-availability.html",
+    "regulatoryUrl": "",
+    "onboarding": "Samsung Pay merchant/PSP integration and supported device/country coverage.",
+    "dependencies": "Card token must be processed by a participating gateway; not a standalone acquirer.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "stripe",
+      "adyen",
+      "worldpay",
+      "nuvei"
+    ]
+  },
+  {
+    "code": "grabpay",
+    "name": "GrabPay",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "SG",
+      "MY",
+      "PH",
+      "ID",
+      "TH",
+      "VN"
+    ],
+    "customerCountries": [
+      "SG",
+      "MY",
+      "PH",
+      "ID",
+      "TH",
+      "VN"
+    ],
+    "currencies": [
+      "SGD",
+      "MYR",
+      "PHP",
+      "IDR",
+      "THB",
+      "VND"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "redirect",
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developers.grab.com/",
+    "regulatoryUrl": "",
+    "onboarding": "Grab merchant/partner agreement.",
+    "dependencies": "Available through regional gateways such as Stripe/Adyen/Antom/dLocal; no direct credentials supplied.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "stripe",
+      "adyen",
+      "antom_alipayplus",
+      "dlocal"
+    ]
+  },
+  {
+    "code": "touchngo",
+    "name": "Touch 'n Go eWallet",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "MY"
+    ],
+    "customerCountries": [
+      "MY"
+    ],
+    "currencies": [
+      "MYR"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://global.alipay.com/docs/ac/card/payment_methods",
+    "regulatoryUrl": "",
+    "onboarding": "Alipay+ / Antom or regional gateway enablement.",
+    "dependencies": "Official Antom payment-method list uses TNG enum; partnership/enablement required.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "antom_alipayplus"
+    ]
+  },
+  {
+    "code": "gcash",
+    "name": "GCash",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "PH"
+    ],
+    "customerCountries": [
+      "PH"
+    ],
+    "currencies": [
+      "PHP"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.gcash.com/",
+    "regulatoryUrl": "",
+    "onboarding": "GCash merchant/partner or regional gateway enablement.",
+    "dependencies": "Maya docs note GCash is only testable in production; no authorized credentials supplied.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "antom_alipayplus",
+      "maya",
+      "dlocal"
+    ]
+  },
+  {
+    "code": "maya",
+    "name": "Maya",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "PH"
+    ],
+    "customerCountries": [
+      "PH"
+    ],
+    "currencies": [
+      "PHP"
+    ],
+    "methods": [
+      "wallet",
+      "card",
+      "qr"
+    ],
+    "flows": [
+      "redirect",
+      "embedded",
+      "qr"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "approved",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developers.maya.ph/reference/business-rules-to-code-for-online-payments",
+    "regulatoryUrl": "",
+    "onboarding": "Maya Relationship Manager, sandbox Manager access and public/secret API keys.",
+    "dependencies": "Official docs recommend webhook IP allowlisting; no raw HMAC profile implemented yet.",
+    "notes": "Only Maya wallet is available in Maya sandbox; GCash/QRPh require production testing.",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "maya_gateway"
+    ]
+  },
+  {
+    "code": "line_pay",
+    "name": "LINE Pay",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "JP",
+      "TW",
+      "TH"
+    ],
+    "customerCountries": [
+      "JP",
+      "TW",
+      "TH"
+    ],
+    "currencies": [
+      "JPY",
+      "TWD",
+      "THB"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "redirect",
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "approved",
+    "integrationStatus": "awaiting_provider_approval",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://pay.line.me/jp/developers/apis/apis?locale=en_US",
+    "regulatoryUrl": "",
+    "onboarding": "LINE Pay merchant contract and sandbox account.",
+    "dependencies": "Official API guide available after merchant setup; no credentials supplied.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "line_pay_gateway"
+    ]
+  },
+  {
+    "code": "kakao_pay",
+    "name": "Kakao Pay",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "KR"
+    ],
+    "customerCountries": [
+      "KR"
+    ],
+    "currencies": [
+      "KRW"
+    ],
+    "methods": [
+      "wallet"
+    ],
+    "flows": [
+      "redirect",
+      "app_switch"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developers.kakao.com/",
+    "regulatoryUrl": "",
+    "onboarding": "Kakao Pay merchant agreement or eligible gateway.",
+    "dependencies": "Stripe Adaptive Pricing lists Kakao Pay among local-currency methods; partnership/enablement required.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "stripe",
+      "adyen"
+    ]
+  },
+  {
+    "code": "mercado_pago",
+    "name": "Mercado Pago",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "AR",
+      "BR",
+      "MX",
+      "CL",
+      "CO",
+      "PE",
+      "UY"
+    ],
+    "customerCountries": [
+      "AR",
+      "BR",
+      "MX",
+      "CL",
+      "CO",
+      "PE",
+      "UY"
+    ],
+    "currencies": [
+      "ARS",
+      "BRL",
+      "MXN",
+      "CLP",
+      "COP",
+      "PEN",
+      "UYU"
+    ],
+    "methods": [
+      "wallet",
+      "qr",
+      "bank_transfer"
+    ],
+    "flows": [
+      "redirect",
+      "qr"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.mercadopago.com/",
+    "regulatoryUrl": "",
+    "onboarding": "Mercado Pago merchant account or dLocal wallet integration.",
+    "dependencies": "dLocal wallet docs cite Mercado Pago enrollment; no direct credentials supplied.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "dlocal",
+      "mercado_pago_gateway"
+    ]
+  },
+  {
+    "code": "paypay",
+    "name": "PayPay",
+    "kind": "digital_wallet",
+    "region": "international",
+    "merchantCountries": [
+      "JP"
+    ],
+    "customerCountries": [
+      "JP"
+    ],
+    "currencies": [
+      "JPY"
+    ],
+    "methods": [
+      "wallet",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "app_switch"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.paypay.ne.jp/",
+    "regulatoryUrl": "",
+    "onboarding": "PayPay merchant/partner agreement or eligible gateway.",
+    "dependencies": "No authorized API credentials supplied.",
+    "notes": "",
+    "isWallet": true,
+    "requiresProcessor": true,
+    "processorCodes": [
+      "adyen",
+      "stripe"
+    ]
+  },
+  {
+    "code": "pix",
+    "name": "PIX",
+    "kind": "qr_payment",
+    "region": "international",
+    "merchantCountries": [
+      "BR",
+      "SG",
+      "HK",
+      "US",
+      "GB",
+      "EEA"
+    ],
+    "customerCountries": [
+      "BR"
+    ],
+    "currencies": [
+      "BRL"
+    ],
+    "methods": [
+      "bank_transfer",
+      "qr"
+    ],
+    "flows": [
+      "qr",
+      "redirect"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://global.alipay.com/docs/ac/antomop/pix",
+    "regulatoryUrl": "https://www.bcb.gov.br/en/financialstability/pix_en",
+    "onboarding": "Brazilian instant-payment scheme accessed through an eligible acquirer/gateway.",
+    "dependencies": "Antom/dLocal/Stripe enablement and provider sandbox coverage required.",
+    "notes": "Payment system, not a wallet; QR/copy-code flow. Browser redirect is not proof of payment.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "mpesa",
+    "name": "M-Pesa",
+    "kind": "mobile_money",
+    "region": "international",
+    "merchantCountries": [
+      "KE",
+      "TZ",
+      "MZ",
+      "LS",
+      "EG",
+      "GH",
+      "ZA",
+      "CD"
+    ],
+    "customerCountries": [
+      "KE",
+      "TZ",
+      "MZ",
+      "LS",
+      "EG",
+      "GH",
+      "ZA",
+      "CD"
+    ],
+    "currencies": [
+      "KES",
+      "TZS",
+      "MZN",
+      "LSL",
+      "EGP",
+      "GHS",
+      "ZAR",
+      "CDF"
+    ],
+    "methods": [
+      "mobile_money",
+      "qr",
+      "deep_link"
+    ],
+    "flows": [
+      "qr",
+      "deep_link",
+      "app_switch"
+    ],
+    "refundSupport": "reversal",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://developer.safaricom.co.ke/apis/GettingStarted",
+    "regulatoryUrl": "",
+    "onboarding": "M-Pesa PayBill/Till/B2C shortcode, Daraja portal admin, go-live approval.",
+    "dependencies": "Daraja callbacks are asynchronous and IP-allowlisted; no cryptographic webhook signature profile implemented.",
+    "notes": "Safaricom docs require callback URLs and public-key certificates for B2C/B2B security credentials.",
+    "isWallet": true,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "paywiser",
+    "name": "PayWise e-commerce",
+    "kind": "gateway",
+    "region": "caribbean",
+    "merchantCountries": [
+      "TT"
+    ],
+    "customerCountries": [
+      "TT"
+    ],
+    "currencies": [
+      "TTD"
+    ],
+    "methods": [
+      "wallet",
+      "card"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "partnership_required",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "https://paywise.co/",
+    "regulatoryUrl": "https://www.central-bank.org.tt/fintech-and-payments/payment-services/",
+    "onboarding": "Commercial API/merchant agreement required.",
+    "dependencies": "Separate from PayWise wallet entry; no public API docs found.",
+    "notes": "Kept to distinguish wallet issuance from merchant checkout gateway.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "sandbox",
+    "name": "VENDORA sandbox simulator",
+    "kind": "simulator",
+    "region": "internal",
+    "merchantCountries": [
+      "GLOBAL"
+    ],
+    "customerCountries": [
+      "GLOBAL"
+    ],
+    "currencies": [
+      "USD",
+      "EUR",
+      "GBP",
+      "TTD",
+      "JMD"
+    ],
+    "methods": [
+      "simulation"
+    ],
+    "flows": [
+      "redirect"
+    ],
+    "refundSupport": "full_partial",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "self_serve",
+    "productionAccess": "unavailable",
+    "integrationStatus": "sandbox_tested",
+    "adapterProfile": "sandbox_simulator",
+    "webhookProfile": "stripe_hmac_timestamp",
+    "sessionProfile": "sandbox_simulator",
+    "docsUrl": "docs/phase-four.md",
+    "regulatoryUrl": "",
+    "onboarding": "Non-production env flag and sandbox webhook secret only.",
+    "dependencies": "Disabled in production; no real money movement and no live provider account.",
+    "notes": "Local automated tests only; hosted Preview verification remains pending.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  },
+  {
+    "code": "vendora_internal_wallet",
+    "name": "VENDORA internal wallet (not implemented)",
+    "kind": "internal_wallet_placeholder",
+    "region": "internal",
+    "merchantCountries": [],
+    "customerCountries": [],
+    "currencies": [],
+    "methods": [],
+    "flows": [],
+    "refundSupport": "unknown",
+    "settlementSupport": "provider_dashboard",
+    "sandboxAccess": "unknown",
+    "productionAccess": "unknown",
+    "integrationStatus": "unavailable_or_discontinued",
+    "adapterProfile": "none",
+    "webhookProfile": "none",
+    "sessionProfile": "none",
+    "docsUrl": "docs/payment-provider-architecture.md",
+    "regulatoryUrl": "",
+    "onboarding": "Regulatory/legal approval required before any stored-value product.",
+    "dependencies": "Explicitly out of scope. VENDORA does not hold customer funds or issue stored value.",
+    "notes": "Directory sentinel so external wallets are never confused with an internal wallet.",
+    "isWallet": false,
+    "requiresProcessor": false,
+    "processorCodes": []
+  }
+]

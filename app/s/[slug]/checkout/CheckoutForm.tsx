@@ -30,7 +30,21 @@ export type CheckoutShippingMethod = {
   estimated_days_min: number;
   estimated_days_max: number;
 };
-export type CheckoutProvider = { code: 'stripe' | 'sandbox'; label: string; mode: string; simulation: boolean };
+export type CheckoutProvider = { code: string; label: string; mode: string; simulation: boolean };
+export type CheckoutWallet = {
+  code: string;
+  name: string;
+  provider_code: string;
+  kind: string;
+  region: string;
+  customer_countries: string[];
+  merchant_countries: string[];
+  currencies: string[];
+  flows: string[];
+  refund_support: string;
+  status: string;
+  docs_url: string;
+};
 
 function readCart(): CartLine[] {
   try {
@@ -52,17 +66,22 @@ export function CheckoutForm({
   catalog,
   shippingMethods,
   providers,
+  walletMethods,
 }: {
   storeSlug: string;
   storeName: string;
   catalog: CheckoutProduct[];
   shippingMethods: CheckoutShippingMethod[];
   providers: CheckoutProvider[];
+  walletMethods: CheckoutWallet[];
 }) {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [shippingCode, setShippingCode] = useState(shippingMethods[0]?.code ?? '');
   const [providerCode, setProviderCode] = useState(providers[0]?.code ?? '');
+  const [walletCode, setWalletCode] = useState('');
+  const [flowType, setFlowType] = useState('');
+  const [customerCountry, setCustomerCountry] = useState('TT');
 
   useEffect(() => {
     // localStorage is browser-only; defer hydration-safe initialization so the
@@ -82,6 +101,16 @@ export function CheckoutForm({
     return map;
   }, [catalog]);
 
+  const walletsForProvider = useMemo(() => walletMethods.filter((wallet) => wallet.provider_code === providerCode), [walletMethods, providerCode]);
+  const selectedWallet = walletsForProvider.find((wallet) => wallet.code === walletCode) ?? null;
+  const countryOptions = useMemo(() => {
+    const set = new Set<string>(['TT', 'US', 'GB', 'CA', 'JM', 'BB', 'GY']);
+    for (const wallet of walletMethods) for (const country of wallet.customer_countries ?? []) {
+      if (/^[A-Z]{2}$/.test(country)) set.add(country);
+    }
+    return Array.from(set).sort();
+  }, [walletMethods]);
+
   const visibleLines = cart.filter((line) => variantMap.has(line.variant_id));
   const subtotalMinor = visibleLines.reduce((sum, line) => {
     const entry = variantMap.get(line.variant_id);
@@ -100,7 +129,8 @@ export function CheckoutForm({
     try { window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
   };
 
-  const ready = visibleLines.length > 0 && shippingMethods.length > 0 && providers.length > 0 && idempotencyKey.length >= 8;
+  const ready = visibleLines.length > 0 && shippingMethods.length > 0 && providers.length > 0 && idempotencyKey.length >= 8
+    && (!walletCode || (flowType.length > 0 && Boolean(selectedWallet)));
 
   return (
     <div className="checkout-layout">
@@ -108,6 +138,9 @@ export function CheckoutForm({
         <input type="hidden" name="store_slug" value={storeSlug} />
         <input type="hidden" name="items_json" value={JSON.stringify(visibleLines)} />
         <input type="hidden" name="idempotency_key" value={idempotencyKey} />
+        <input type="hidden" name="wallet_code" value={walletCode} />
+        <input type="hidden" name="flow_type" value={flowType} />
+        <input type="hidden" name="customer_country" value={customerCountry} />
 
         <section className="checkout-section">
           <span className="checkout-kicker">01 / YOUR BAG</span>
@@ -188,7 +221,7 @@ export function CheckoutForm({
           ) : (
             <div className="checkout-fields">
               <label className="checkout-wide">Payment method
-                <select name="provider_code" value={providerCode} onChange={(event) => setProviderCode(event.target.value as CheckoutProvider['code'])} required>
+                <select name="provider_code" value={providerCode} onChange={(event) => { setProviderCode(event.target.value); setWalletCode(''); setFlowType(''); }} required>
                   {providers.map((provider) => (
                     <option value={provider.code} key={provider.code}>{provider.label} ({provider.mode})</option>
                   ))}
@@ -196,6 +229,30 @@ export function CheckoutForm({
               </label>
             </div>
           )}
+          <div className="checkout-fields">
+            <label>Customer country (ISO-2)
+              <select name="customer_country_select" value={customerCountry} onChange={(event) => setCustomerCountry(event.target.value)} required>
+                {countryOptions.map((country) => <option value={country} key={country}>{country}</option>)}
+              </select>
+            </label>
+          </div>
+          {walletsForProvider.length > 0 && <div className="checkout-fields">
+            <label className="checkout-wide">External wallet (optional)
+              <select value={walletCode} onChange={(event) => { setWalletCode(event.target.value); setFlowType(''); }}>
+                <option value="">No external wallet</option>
+                {walletsForProvider.map((wallet) => <option value={wallet.code} key={wallet.code}>{wallet.name} · {wallet.status.replaceAll('_', ' ')}</option>)}
+              </select>
+            </label>
+            {selectedWallet && <label>Wallet flow
+              <select value={flowType} onChange={(event) => setFlowType(event.target.value)} required={Boolean(walletCode)}>
+                <option value="">Select a flow</option>
+                {selectedWallet.flows.map((flow) => <option value={flow} key={flow}>{flow.replaceAll('_', ' ')}</option>)}
+              </select>
+            </label>}
+          </div>}
+          {selectedWallet && <p className="checkout-honesty">
+            {selectedWallet.name} is an external provider wallet, not VENDORA stored value. Eligibility is checked again on the server using merchant country, customer country and currency.
+          </p>}
           <p className="checkout-honesty">
             Prices, shipping rates, tax and stock are recalculated securely on the server. An order is marked paid only after a signed payment-provider webhook is verified — never by this page or a browser redirect.
           </p>

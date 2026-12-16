@@ -425,3 +425,11 @@ body:has(.workspace-frame)>header,body:has(.workspace-frame)>footer,body:has(.st
   .checkout-fields .checkout-wide{grid-column:auto}
   .checkout-lines li{grid-template-columns:1fr auto}
 }
+
+/* Multi-provider payment settings */
+.phase4-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.phase4-details summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.08em}
+.phase4-details[open] summary{margin-bottom:10px}
+.phase4-details .commerce-table-wrap{max-height:360px;overflow:auto}
+.commerce-kv .phase4-wide{grid-column:1/-1}
+.commerce-kv code{font-size:10px;word-break:break-all}

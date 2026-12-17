@@ -131,7 +131,7 @@ test('PostgreSQL 17 concurrency: atomic stock reservation, idempotency deduplica
     // 4. Concurrent product-limit race (limit = 2, currently 1) -> exactly ONE insert succeeds
     const racePlanId = (await admin.query(
       `insert into public.platform_plans (code, name, description, currency, monthly_price_minor, annual_price_minor, entitlements, active)
-       values ('race-limit', 'Race Limit', 'Test', 'USD', 0, 0, '{"limits":{"organizations":1,"stores":1,"products":2,"staff":2,"storage_mb":10,"monthly_orders":3},"features":{}}'::jsonb, true)
+       values ('race-limit', 'Race Limit', 'Test', 'USD', 0, 0, '{"limits":{"organizations":1,"stores":1,"products":2,"staff":2,"storage_mb":10,"monthly_orders":3},"features":{"product_management":"available","orders":"available","inventory_management":"available"}}'::jsonb, true)
        returning id`,
     )).rows[0].id;
     await admin.query(`update public.platform_subscriptions set plan_id = $1 where organization_id = $2`, [racePlanId, orgId]);

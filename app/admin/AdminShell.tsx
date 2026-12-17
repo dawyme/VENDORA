@@ -24,7 +24,7 @@ const adminNav = [
     { label: 'Commissions', href: '/admin/capabilities/commissions', icon: '%' },
     { label: 'Payouts', href: '/admin/capabilities/payouts', icon: '↗' },
     { label: 'Plans', href: '/admin/plans', icon: '◇' },
-    { label: 'Subscriptions', href: '/admin/capabilities/subscriptions', icon: '↻' },
+    { label: 'Subscriptions', href: '/admin/subscriptions', icon: '↻' },
   ] },
   { section: 'PLATFORM SERVICES', items: [
     { label: 'Domains', href: '/admin/domains', icon: '◎' },

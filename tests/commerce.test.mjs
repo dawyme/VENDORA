@@ -461,7 +461,7 @@ test('Phase 3 end-to-end DB suite: products, variants, private storage RLS, inve
     // Enforce Starter plan limits on product creation & unarchive (custom 1-product test plan)
     const tinyPlanId = (await db.query(
       `insert into public.platform_plans (code, name, description, currency, monthly_price_minor, annual_price_minor, entitlements, active)
-       values ('tiny-test', 'Tiny', 'Test', 'USD', 0, 0, '{"limits":{"organizations":1,"stores":1,"products":1,"staff":2,"storage_mb":1,"monthly_orders":1},"features":{}}'::jsonb, true)
+       values ('tiny-test', 'Tiny', 'Test', 'USD', 0, 0, '{"limits":{"organizations":1,"stores":1,"products":1,"staff":2,"storage_mb":1,"monthly_orders":1},"features":{"product_management":"available"}}'::jsonb, true)
        returning id`,
     )).rows[0].id;
     await db.query(`update public.platform_subscriptions set plan_id = $1 where organization_id = $2`, [tinyPlanId, orgA]);

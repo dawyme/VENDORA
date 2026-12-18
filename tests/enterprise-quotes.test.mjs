@@ -31,6 +31,9 @@ async function createDb() {
 async function asUser(db, role, userId, fn) {
   await db.exec(`set role ${role}`); await db.query(`select set_config('request.jwt.claim.sub',$1,false)`,[userId ?? '']); await db.query(`select set_config('request.jwt.claim.role',$1,false)`,[role]);
 
+  try { return await fn(); } finally { await db.exec('reset role'); await db.query(`select set_config('request.jwt.claim.sub','',false)`); await db.query(`select set_config('request.jwt.claim.role','',false)`); }
+}
+
 test('enterprise quote lifecycle: tenant isolation, super-admin-only quoting, one open request, acceptance records reference only', async (t) => {
   const db=await createDb(); t.after(()=>db.close());
   const orgA=await asUser(db,'authenticated',merchantA,async()=>one(await db.query(`select public.create_merchant_organization('Quote Merchant A') as data`)));

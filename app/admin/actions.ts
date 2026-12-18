@@ -143,7 +143,16 @@ export async function saveSubscriptionProviderPlan(form: FormData) {
   const { error } = await client.rpc('platform_set_subscription_provider_plan', {
     p_provider_code: provider, p_plan_code: plan, p_period: period, p_external_plan_id: externalPlanId, p_active: active,
   });
-  if (error) fail(path, 'Provider plan mapping was not saved.');
+  if (error) {
+    const reasons: Array<[string, string]> = [
+      ['Provider recurring capability is not approved', 'That provider is not approved for recurring billing yet, so it cannot be mapped to a plan.'],
+      ['Active paid plan not found', 'Only active, paid, non-quote plans (Business and Professional) can be mapped.'],
+      ['Invalid provider plan mapping', 'Enter a valid provider plan ID (1 to 255 characters) and billing period.'],
+      ['Super administrator access required', 'Only a SUPER_ADMIN can configure provider plan mappings.'],
+    ];
+    const known = reasons.find(([match]) => error.message?.includes(match));
+    fail(path, known ? known[1] : 'Provider plan mapping was not saved. Check the plan ID and try again.');
+  }
   revalidatePath(path); revalidatePath('/admin/plans'); revalidatePath('/pricing');
 }
 

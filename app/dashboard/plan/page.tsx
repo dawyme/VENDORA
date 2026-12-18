@@ -6,6 +6,7 @@ import { DashboardShell } from '../DashboardShell';
 import { isMissingRpc } from '@/lib/plan-availability.mjs';
 import { beginSubscriptionCheckout, cancelSubscriptionAtPeriodEnd, reactivateSubscription, requestSubscriptionPlanChange } from '../plan-actions';
 import { annualSavingsPercent, formatUsdMinor } from '@/lib/billing/catalog.mjs';
+import { EnterpriseQuoteSection, type EnterpriseQuote } from './EnterpriseQuoteSection';
 
 type PlanSummary = {
   organization_id: string;
@@ -38,11 +39,13 @@ export default async function MerchantPlanPage({ searchParams }: { searchParams:
     <section className="plan-usage-panel"><div className="plan-panel-heading"><div><span className="eyebrow-label">ENTITLEMENTS</span><h2>Usage is not available yet</h2><p>No plan, price, or usage limits are being inferred.</p></div></div><div className="status-toast" role="status">Plan summary RPC `merchant_plan_summary` is not available. Store creation stays disabled until entitlement enforcement can be verified. Existing stores remain available to edit.</div><Link href="/dashboard/stores" className="inline-action">View your existing stores ↗</Link></section>
   </DashboardShell>;
   const summary = data as PlanSummary;
-  const [{ data: catalogData }, { data: historyData }, { data: controlData }] = await Promise.all([
+  const [{ data: catalogData }, { data: historyData }, { data: controlData }, { data: quoteData }] = await Promise.all([
     client.rpc('platform_public_plans'),
     client.rpc('merchant_billing_history'),
     client.rpc('merchant_subscription_control_context'),
+    client.rpc('merchant_list_enterprise_quotes'),
   ]);
+  const enterpriseQuotes = (Array.isArray(quoteData) ? quoteData : []) as EnterpriseQuote[];
   const catalog = (Array.isArray(catalogData) ? catalogData : []) as Array<{ code: string; name: string; monthly_price_minor: number; annual_price_minor: number; monthly_price_label: string; annual_price_label: string; quote_only: boolean; entitlements: { limits?: Record<string, number> } }>;
   const billingHistory = (Array.isArray(historyData) ? historyData : []) as Array<{ id: string; invoice_number: string; transaction_type: string; status: string; amount_minor: number; currency: string; created_at: string; settled_at: string | null }>;
   const control = controlData && typeof controlData === 'object' ? controlData as { can_cancel?: boolean; can_reactivate?: boolean } : {};
@@ -60,6 +63,11 @@ export default async function MerchantPlanPage({ searchParams }: { searchParams:
     'reactivate-not-confirmed': 'Reactivation could not be confirmed by PayPal; the scheduled cancellation remains in place.',
     'cancellation-scheduled': 'Renewal is suspended at PayPal. Your current paid access continues through the period end.',
     'subscription-reactivated': 'PayPal renewal has been reactivated.',
+    'quote-invalid': 'Check the quote request details and try again.',
+    'quote-unavailable': 'The Enterprise quote request could not be saved. You may already have an open request.',
+    'quote-requested': 'Your Enterprise quote request was sent. A VENDORA administrator will respond here.',
+    'quote-accepted': 'Quote accepted and recorded. Payment for accepted quotes is not collected online yet.',
+    'quote-declined': 'Quote declined.',
     'return': 'PayPal returned to VENDORA. Access changes only after a verified successful payment notification.',
     'cancel': 'Checkout was cancelled. No payment was marked successful.',
   };
@@ -91,6 +99,7 @@ export default async function MerchantPlanPage({ searchParams }: { searchParams:
       return <article key={plan.code}><span>{plan.quote_only ? 'NEGOTIATED' : 'SUBSCRIPTION PLAN'}</span><h3>{plan.name}</h3><p>{plan.monthly_price_label} / month · {plan.annual_price_label} / year{!plan.quote_only && savings !== null ? ` · save ${Math.round(savings)}%` : ''}</p><p>{plan.entitlements?.limits?.stores ?? 'Configurable'} stores · {(plan.entitlements?.limits?.products ?? 0).toLocaleString()} products · {plan.entitlements?.limits?.staff ?? 'Configurable'} staff</p>{plan.quote_only ? <Link href="/pricing" className="plan-compare-link">Request negotiated terms ↗</Link> : summary.subscription.status === 'active' && summary.plan.code !== 'starter' && summary.subscription.billing_provider === 'paypal' ? summary.subscription.cancel_at_period_end ? <p>Reactivate your scheduled renewal before changing plans.</p> : summary.subscription.pending_plan_id ? <p>A PayPal plan change is already pending. Current access and entitlements remain unchanged until the next-cycle payment is verified.</p> : <div className="plan-checkout-options"><form action={requestSubscriptionPlanChange}><input type="hidden" name="plan_code" value={plan.code}/><input type="hidden" name="billing_period" value="month"/><input type="hidden" name="idempotency_key" value={randomUUID()}/><button className="admin-primary-button" type="submit">Change to monthly · {formatUsdMinor(plan.monthly_price_minor)}</button></form><form action={requestSubscriptionPlanChange}><input type="hidden" name="plan_code" value={plan.code}/><input type="hidden" name="billing_period" value="year"/><input type="hidden" name="idempotency_key" value={randomUUID()}/><button className="admin-primary-button" type="submit">Change to annual · {formatUsdMinor(plan.annual_price_minor)}</button></form></div> : <div className="plan-checkout-options"><form action={beginSubscriptionCheckout}><input type="hidden" name="plan_code" value={plan.code}/><input type="hidden" name="billing_period" value="month"/><button className="admin-primary-button" type="submit">Choose monthly · {formatUsdMinor(plan.monthly_price_minor)}</button></form><form action={beginSubscriptionCheckout}><input type="hidden" name="plan_code" value={plan.code}/><input type="hidden" name="billing_period" value="year"/><button className="admin-primary-button" type="submit">Choose annual · {formatUsdMinor(plan.annual_price_minor)}</button></form></div>}</article>;
     })}</div><p className="plan-support-note">No proration: a plan and billing-period selection starts at the provider’s confirmed checkout; a verified payment event is required before paid entitlements are granted. Provider approval and credentials may limit availability.</p></section>
     {summary.subscription.billing_provider === 'paypal' && (control.can_cancel || control.can_reactivate) && <section className="plan-usage-panel"><div className="plan-panel-heading"><div><span className="eyebrow-label">SUBSCRIPTION MANAGEMENT</span><h2>Renewal controls</h2><p>{summary.subscription.current_period_ends_at ? `Current period ends ${new Date(summary.subscription.current_period_ends_at).toLocaleDateString()}.` : 'Current billing period details are unavailable.'} Cancelling suspends PayPal renewal while preserving access through the already-paid period.</p></div></div>{control.can_cancel ? <form action={cancelSubscriptionAtPeriodEnd}><button type="submit" className="admin-primary-button">Cancel renewal at period end</button></form> : <form action={reactivateSubscription}><button type="submit" className="admin-primary-button">Reactivate renewal</button></form>}</section>}
+    <EnterpriseQuoteSection quotes={enterpriseQuotes} defaultEmail={user.email ?? undefined}/>
     <section className="plan-usage-panel"><div className="plan-panel-heading"><div><span className="eyebrow-label">SUBSCRIPTION HISTORY</span><h2>Invoices & payment receipts</h2><p>Only verified PayPal events create successful billing records. Customer store orders are not included.</p></div><span className="plan-usage-owner">{billingHistory.length} records</span></div>{billingHistory.length ? <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>INVOICE</th><th>TYPE</th><th>STATUS</th><th>AMOUNT</th><th>DATE</th><th/></tr></thead><tbody>{billingHistory.map((item) => <tr key={item.id}><td>{item.invoice_number}</td><td>{item.transaction_type}</td><td>{item.status}</td><td>{item.currency} {formatUsdMinor(item.amount_minor)}</td><td>{new Date(item.created_at).toLocaleDateString()}</td><td><a className="admin-row-restore" href={`/api/billing/receipts/${encodeURIComponent(item.id)}`}>Download receipt</a></td></tr>)}</tbody></table></div> : <div className="admin-empty-inline"><span>◇</span><div><strong>No subscription payment records yet.</strong><small>New receipts appear after a provider confirms payment through a verified notification.</small></div></div>}</section>
   </DashboardShell>;
 }

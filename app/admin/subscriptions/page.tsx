@@ -1,6 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { requirePlatformAdmin } from '@/lib/platform-admin';
-import { saveSubscriptionProviderPlan, setSubscriptionGracePeriod, setSubscriptionProviderStatus } from '@/app/admin/actions';
+import { issueEnterpriseQuote, saveSubscriptionProviderPlan, setSubscriptionGracePeriod, setSubscriptionProviderStatus } from '@/app/admin/actions';
 
 type Provider = { provider_code: string; display_name: string; status: string; recurring_supported: boolean; countries: string[]; currencies: string[]; notes: string };
 type Mapping = { provider_code: string; display_name: string; plan_code: string; plan_name: string; billing_period: string; external_plan_id: string; mapping_status: string; provider_status: string };
@@ -11,14 +11,16 @@ const editableStatuses = ['awaiting_credentials','awaiting_provider_approval','p
 
 export default async function PlatformSubscriptionsPage({ searchParams }: { searchParams: Promise<{ message?: string }> }) {
   const [{ client, role }, query] = await Promise.all([requirePlatformAdmin(), searchParams]);
-  const [overviewResult, mappingsResult, plansResult, transactionsResult, changesResult] = await Promise.all([
+  const [overviewResult, mappingsResult, plansResult, transactionsResult, changesResult, quotesResult] = await Promise.all([
     client.rpc('platform_subscription_billing_overview'),
     client.rpc('platform_list_subscription_provider_plans'),
     client.rpc('platform_list_plans'),
     client.rpc('platform_list_billing_transactions', { p_organization_id: null }),
     client.rpc('platform_list_subscription_change_requests'),
+    client.rpc('platform_list_enterprise_quotes'),
   ]);
   if (overviewResult.error || mappingsResult.error || plansResult.error || transactionsResult.error || changesResult.error) throw new Error('Subscription billing administration is unavailable in this database. Apply the additive billing migration and refresh the API schema cache.');
+  const quotes = (quotesResult.error ? [] : (quotesResult.data ?? [])) as Array<{ id: string; organization_name: string; contact_name: string; contact_email: string; expected_monthly_orders: number; requirements: string; status: string; quoted_amount_minor: number | null; quoted_period: string | null; quote_terms: string | null; quote_reference: string | null; created_at: string }>;
   const overview = overviewResult.data as BillingOverview;
   const providers = overview.providers ?? [];
   const mappings = (mappingsResult.data ?? []) as Mapping[];
@@ -56,6 +58,23 @@ export default async function PlatformSubscriptionsPage({ searchParams }: { sear
     </section>
 
     <section className="admin-panel"><div className="admin-panel-heading"><div><span className="admin-eyebrow">SCHEDULED SUBSCRIPTION CHANGES</span><h2>PayPal plan transitions</h2><p>Plan mapping revisions require subscriber consent. Current entitlements remain until the next cycle is paid and verified; no proration is charged.</p></div><span className="integration-health-pill">{planChanges.filter((item) => ['created','approval_ready','approved'].includes(item.status)).length} PENDING</span></div>{planChanges.length ? <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th>ORGANIZATION</th><th>CHANGE</th><th>NEW PRICE</th><th>EFFECTIVE</th><th>STATUS</th><th/></tr></thead><tbody>{planChanges.map((item) => <tr key={item.id}><td>{item.organization_name}</td><td>{item.from_plan} → {item.to_plan} · {item.billing_period}</td><td>{item.currency} {money(item.amount_minor)}</td><td>{item.effective_at ? new Date(item.effective_at).toLocaleDateString() : 'Next cycle'}</td><td>{item.status}</td><td>{item.approval_url && item.status === 'approval_ready' ? <a href={item.approval_url} target="_blank" rel="noreferrer">Open approval ↗</a> : '—'}</td></tr>)}</tbody></table></div> : <div className="admin-empty-inline"><span>◇</span><div><strong>No scheduled plan changes.</strong><small>Merchant-initiated transitions appear after they are recorded.</small></div></div>}</section>
+
+    <section className="admin-panel"><div className="admin-panel-heading"><div><span className="admin-eyebrow">ENTERPRISE</span><h2>Quote requests</h2><p>Negotiated pricing for the quote-only Enterprise plan. Issuing a quote notifies the merchant on their plan page; no payment is collected here.</p></div></div>
+      {quotes.length === 0 ? <div className="admin-security-note"><span>◈</span><p>No Enterprise quote requests yet.</p></div> : <div className="subscription-mapping-grid">{quotes.map((quote) => <article className="subscription-mapping-card" key={quote.id}>
+        <strong>{quote.organization_name} · {quote.status}</strong>
+        <small>{quote.contact_name} · {quote.contact_email} · about {quote.expected_monthly_orders} orders/month</small>
+        <small>{quote.requirements}</small>
+        {quote.quoted_amount_minor !== null && <small>Quoted {money(quote.quoted_amount_minor)} / {quote.quoted_period} · {quote.quote_reference}</small>}
+        {role === 'SUPER_ADMIN' && (quote.status === 'requested' || quote.status === 'quoted') && <form action={issueEnterpriseQuote}>
+          <input type="hidden" name="request_id" value={quote.id}/>
+          <label>Amount (USD)<input name="amount_usd" type="number" step="0.01" min="0.01" required/></label>
+          <label>Billing period<select name="period" defaultValue="month"><option value="month">Monthly</option><option value="year">Annual</option></select></label>
+          <label>Quote reference<input name="reference" required minLength={3} maxLength={120}/></label>
+          <label>Terms<textarea name="terms" required minLength={5} maxLength={2000} rows={3}/></label>
+          <button type="submit" className="admin-primary-button">{quote.status === 'quoted' ? 'Revise quote' : 'Send quote'}</button>
+        </form>}
+      </article>)}</div>}
+    </section>
 
     <section className="admin-panel"><div className="admin-panel-heading"><div><span className="admin-eyebrow">PAYMENT RECOVERY</span><h2>Failed-payment grace period</h2><p>Access continues during grace; a background worker should pause expired past-due subscriptions. Failed events never mark a receipt paid.</p></div></div>{role === 'SUPER_ADMIN' ? <form action={setSubscriptionGracePeriod} className="subscription-grace-form"><label>Grace days<input type="number" name="grace_period_days" min="0" max="60" defaultValue={overview.grace_period_days}/></label><label>Reason<input name="reason" minLength={5} maxLength={500} required placeholder="Why is the policy changing?"/></label><button className="admin-primary-button" type="submit">Save recovery policy</button></form> : <p>Configured grace: {overview.grace_period_days} days.</p>}</section>
 

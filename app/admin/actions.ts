@@ -168,3 +168,19 @@ export async function setSubscriptionGracePeriod(form: FormData) {
   if (error) fail(path, 'Grace period was not changed.');
   revalidatePath(path); revalidatePath('/admin/plans');
 }
+
+export async function issueEnterpriseQuote(form: FormData) {
+  const { client, role } = await adminActionContext();
+  const path = '/admin/subscriptions';
+  if (role !== 'SUPER_ADMIN') fail(path, 'Only a SUPER_ADMIN can issue Enterprise quotes.');
+  const requestId = text(form, 'request_id'); const period = text(form, 'period');
+  const terms = text(form, 'terms'); const reference = text(form, 'reference');
+  const dollars = Number(text(form, 'amount_usd'));
+  const amountMinor = Math.round(dollars * 100);
+  if (!/^[0-9a-f-]{36}$/i.test(requestId) || !['month', 'year'].includes(period) || !Number.isFinite(dollars) || !Number.isSafeInteger(amountMinor) || amountMinor <= 0
+    || terms.length < 5 || terms.length > 2000 || reference.length < 3 || reference.length > 120) fail(path, 'Provide a valid amount, period, terms and quote reference.');
+  const { error } = await client.rpc('platform_set_enterprise_quote', { p_request_id: requestId, p_amount_minor: amountMinor, p_period: period, p_terms: terms, p_reference: reference });
+  if (error) fail(path, 'The quote was not saved. The request may have been answered already, or the reference is not unique.');
+  revalidatePath(path); revalidatePath('/dashboard/plan');
+  fail(path, 'Enterprise quote sent to the merchant.');
+}

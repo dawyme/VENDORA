@@ -108,3 +108,34 @@ export async function requestSubscriptionPlanChange(form: FormData) {
 
 export async function cancelSubscriptionAtPeriodEnd(form: FormData) { return changeCancellation(form, true); }
 export async function reactivateSubscription(form: FormData) { return changeCancellation(form, false); }
+
+export async function requestEnterpriseQuote(form: FormData) {
+  const client = await supabase();
+  const { data: { user } } = await client.auth.getUser();
+  if (!user?.email_confirmed_at) redirect('/login');
+  const orders = Number(value(form, 'expected_monthly_orders'));
+  const name = value(form, 'contact_name');
+  const email = value(form, 'contact_email');
+  const requirements = value(form, 'requirements');
+  if (name.length < 2 || name.length > 120 || !/^[^@\s]+@[^@\s]+$/.test(email) || email.length > 254
+    || !Number.isInteger(orders) || orders < 1 || orders > 100000000 || requirements.length < 10 || requirements.length > 2000) messagePath('quote-invalid');
+  const { error } = await client.rpc('merchant_request_enterprise_quote', {
+    p_contact_name: name, p_contact_email: email, p_expected_monthly_orders: orders, p_requirements: requirements,
+  });
+  if (error) messagePath('quote-unavailable');
+  revalidatePath('/dashboard/plan');
+  messagePath('quote-requested');
+}
+
+export async function respondEnterpriseQuote(form: FormData) {
+  const client = await supabase();
+  const { data: { user } } = await client.auth.getUser();
+  if (!user?.email_confirmed_at) redirect('/login');
+  const requestId = value(form, 'request_id');
+  const decision = value(form, 'decision');
+  if (!/^[0-9a-f-]{36}$/i.test(requestId) || !['accept', 'decline'].includes(decision)) messagePath('quote-invalid');
+  const { error } = await client.rpc('merchant_respond_enterprise_quote', { p_request_id: requestId, p_accept: decision === 'accept' });
+  if (error) messagePath('quote-unavailable');
+  revalidatePath('/dashboard/plan');
+  messagePath(decision === 'accept' ? 'quote-accepted' : 'quote-declined');
+}

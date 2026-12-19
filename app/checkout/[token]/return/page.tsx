@@ -32,6 +32,7 @@ export default async function CheckoutReturnPage({
   const { data, error } = await client.rpc('get_checkout_session', { p_public_token: token });
   if (error || !data || typeof data !== 'object') notFound();
   let session = data as Session;
+  let captureNote: string | null = null;
   // PayPal only moves an approved order to captured when the merchant's server captures it. Capturing is
   // idempotent and writes no payment state: the order is still marked paid only by the verified webhook.
   if (query.provider === 'paypal' && query.token && session.payment_status !== 'paid') {
@@ -41,13 +42,21 @@ export default async function CheckoutReturnPage({
       const capture = context as { provider_code: string; provider_session_id: string; connection_id: string | null; organization_id: string; mode: 'test' | 'live' | null } | null;
       if (capture && capture.provider_session_id === query.token && capture.connection_id) {
         const adapter = await resolvePaymentAdapter({ code: capture.provider_code, connectionId: capture.connection_id, organizationId: capture.organization_id, mode: capture.mode ?? undefined });
-        await adapter?.captureApprovedOrder?.(capture.provider_session_id);
+        if (!adapter?.captureApprovedOrder) captureNote = 'This provider connection could not be loaded for capture.';
+        else {
+          const result = await adapter.captureApprovedOrder(capture.provider_session_id);
+          captureNote = result.captured ? 'PayPal capture requested; waiting for the verified webhook.' : 'PayPal reports this order was already captured; waiting for the verified webhook.';
+        }
         const refreshed = await client.rpc('get_checkout_session', { p_public_token: token });
         if (!refreshed.error && refreshed.data && typeof refreshed.data === 'object') session = refreshed.data as Session;
       }
-    } catch {
+    } catch (error) {
       // Capture is best-effort here; the status below stays pending until PayPal confirms by webhook.
+      const known = ['PayPal is not configured.', 'PayPal OAuth token request failed.', 'PayPal could not capture the approved order.', 'Invalid PayPal order reference.'];
+      captureNote = error instanceof Error && known.includes(error.message) ? error.message : 'PayPal capture could not be completed.';
     }
+  } else if (query.provider === 'paypal' && !query.token && session.payment_status !== 'paid') {
+    captureNote = 'The PayPal return link had no order reference, so no capture was attempted.';
   }
   const paid = session.payment_status === 'paid' || session.payment_status === 'partially_refunded' || session.payment_status === 'refunded';
 
@@ -75,6 +84,7 @@ export default async function CheckoutReturnPage({
           If your payment completed but the status below still shows pending, the webhook may still be in transit. Refresh
           this page in a moment; duplicate deliveries are safely ignored.
         </p>
+        {captureNote && <p><strong>Capture:</strong> {captureNote}</p>}
         <dl className="checkout-kv">
           <div><dt>Payment status</dt><dd>{session.payment_status}</dd></div>
           <div><dt>Checkout status</dt><dd>{session.status}</dd></div>

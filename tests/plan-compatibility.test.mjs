@@ -100,7 +100,8 @@ test('app gates Starter advertising/onboarding and new store creation on verifie
   assert.match(actions, /readFreeStarterProvisioning\(client\)/);
   assert.match(actions, /if \(!starterProvisioned\).*No organization was created/s);
   assert.match(signup, /starterProvisioned \? .*Free Starter/s);
-  assert.match(pricing, /starterProvisioned \? <article/s);
+  assert.match(pricing, /hasProvisionedFreeStarter\(plans\)/);
+  assert.match(pricing, /starterProvisioned \? '\/signup' : '\/login'/);
   const creationGuard = actions.indexOf('if (!storeId) {');
   const entitlementRead = actions.indexOf("client.rpc('merchant_plan_summary')", creationGuard);
   const saveStoreCall = actions.indexOf("client.rpc('save_store',", creationGuard);

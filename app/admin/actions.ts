@@ -94,14 +94,17 @@ export async function savePlatformPlan(form: FormData) {
   const planId = text(form, 'plan_id') || null; const code = text(form, 'code').toLowerCase();
   const name = text(form, 'name'); const description = text(form, 'description'); const currency = text(form, 'currency').toUpperCase();
   const monthly = Number(text(form, 'monthly_price')); const annual = Number(text(form, 'annual_price'));
+  const monthlyLabel = text(form, 'monthly_price_label'); const annualLabel = text(form, 'annual_price_label');
+  const quoteOnly = text(form, 'quote_only') === 'true'; const limitsConfigurable = text(form, 'limits_configurable') === 'true';
   let entitlements: unknown;
   try { entitlements = JSON.parse(text(form, 'entitlements') || '{}'); } catch { fail(path, 'Entitlements must be valid JSON.'); }
   if (!entitlements || typeof entitlements !== 'object' || Array.isArray(entitlements) || JSON.stringify(entitlements).length > 5000) fail(path, 'Entitlements must be a JSON object under 5 KB.');
-  if (!/^[a-z][a-z0-9_-]{1,47}$/.test(code) || name.length < 2 || name.length > 80 || description.length > 500 || !/^[A-Z]{3}$/.test(currency) || !Number.isFinite(monthly) || !Number.isFinite(annual) || monthly < 0 || annual < 0 || monthly > 10000000 || annual > 10000000) fail(path, 'Check plan name, code, currency and prices.');
-  const { error } = await client.rpc('platform_save_plan', {
+  if (!/^[a-z][a-z0-9_-]{1,47}$/.test(code) || name.length < 2 || name.length > 80 || description.length > 500 || currency !== 'USD' || !Number.isFinite(monthly) || !Number.isFinite(annual) || monthly < 0 || annual < 0 || monthly > 10000000 || annual > 10000000 || Math.round(annual * 100) !== Math.round(monthly * 100) * 10 || monthlyLabel.length < 1 || annualLabel.length < 1 || monthlyLabel.length > 40 || annualLabel.length > 40 || (quoteOnly && (!monthlyLabel.toLowerCase().startsWith('from ') || !annualLabel.toLowerCase().startsWith('from ')))) fail(path, 'Check USD prices, labels, annual price (10 monthly payments), and quote terms.');
+  const { error } = await client.rpc('platform_save_plan_v2', {
     p_plan_id: planId, p_code: code, p_name: name, p_description: description, p_currency: currency,
     p_monthly_price_minor: Math.round(monthly * 100), p_annual_price_minor: Math.round(annual * 100),
-    p_entitlements: entitlements, p_active: text(form, 'active') === 'true',
+    p_monthly_price_label: monthlyLabel, p_annual_price_label: annualLabel, p_quote_only: quoteOnly,
+    p_limits_configurable: limitsConfigurable, p_entitlements: entitlements, p_active: text(form, 'active') === 'true',
   });
   if (error) fail(path, 'The plan was not saved. Check that its code is unique and the values are valid.');
   revalidatePath(path); revalidatePath('/admin'); revalidatePath('/dashboard'); revalidatePath('/dashboard/stores'); revalidatePath('/dashboard/plan');
@@ -128,4 +131,65 @@ export async function assignOrganizationPlan(form: FormData) {
   });
   if (error) fail(path, 'Plan was not assigned. A paid plan requires an explicit promotional/trial assignment until billing exists.');
   revalidatePath(path); revalidatePath('/admin/audit'); revalidatePath('/dashboard'); revalidatePath('/dashboard/plan');
+}
+
+export async function saveSubscriptionProviderPlan(form: FormData) {
+  const { client, role } = await adminActionContext();
+  const path = '/admin/subscriptions';
+  if (role !== 'SUPER_ADMIN') fail(path, 'Only a SUPER_ADMIN can configure recurring provider plans.');
+  const provider = text(form, 'provider_code'); const plan = text(form, 'plan_code'); const period = text(form, 'billing_period');
+  const externalPlanId = text(form, 'external_plan_id'); const active = text(form, 'active') === 'true';
+  if (!provider || !plan || !['month','year'].includes(period) || externalPlanId.length < 1 || externalPlanId.length > 255) fail(path, 'Provide a provider plan ID, VENDORA plan, and billing period.');
+  const { error } = await client.rpc('platform_set_subscription_provider_plan', {
+    p_provider_code: provider, p_plan_code: plan, p_period: period, p_external_plan_id: externalPlanId, p_active: active,
+  });
+  if (error) {
+    const reasons: Array<[string, string]> = [
+      ['Provider recurring capability is not approved', 'That provider is not approved for recurring billing yet, so it cannot be mapped to a plan.'],
+      ['Active paid plan not found', 'Only active, paid, non-quote plans (Business and Professional) can be mapped.'],
+      ['Invalid provider plan mapping', 'Enter a valid provider plan ID (1 to 255 characters) and billing period.'],
+      ['Super administrator access required', 'Only a SUPER_ADMIN can configure provider plan mappings.'],
+    ];
+    const known = reasons.find(([match]) => error.message?.includes(match));
+    fail(path, known ? known[1] : 'Provider plan mapping was not saved. Check the plan ID and try again.');
+  }
+  revalidatePath(path); revalidatePath('/admin/plans'); revalidatePath('/pricing');
+}
+
+export async function setSubscriptionProviderStatus(form: FormData) {
+  const { client, role } = await adminActionContext();
+  const path = '/admin/subscriptions';
+  if (role !== 'SUPER_ADMIN') fail(path, 'Only a SUPER_ADMIN can change recurring provider readiness.');
+  const provider = text(form, 'provider_code'); const status = text(form, 'status'); const reason = text(form, 'reason');
+  if (!provider || !['sandbox_tested','awaiting_credentials','awaiting_provider_approval','partnership_required','under_development','unsupported'].includes(status) || reason.length < 5 || reason.length > 500) fail(path, 'Select a supported non-live status and provide a 5–500 character audit reason.');
+  const { error } = await client.rpc('platform_set_subscription_provider_status', { p_provider_code: provider, p_status: status, p_reason: reason });
+  if (error) fail(path, 'Provider readiness was not changed. Live billing is disabled.');
+  revalidatePath(path); revalidatePath('/admin/plans'); revalidatePath('/dashboard/plan');
+}
+
+export async function setSubscriptionGracePeriod(form: FormData) {
+  const { client, role } = await adminActionContext();
+  const path = '/admin/subscriptions';
+  if (role !== 'SUPER_ADMIN') fail(path, 'Only a SUPER_ADMIN can change the failed-payment grace period.');
+  const days = Number(text(form, 'grace_period_days')); const reason = text(form, 'reason');
+  if (!Number.isInteger(days) || days < 0 || days > 60 || reason.length < 5 || reason.length > 500) fail(path, 'Choose 0–60 grace days and provide an audit reason.');
+  const { error } = await client.rpc('platform_set_billing_grace_period', { p_days: days, p_reason: reason });
+  if (error) fail(path, 'Grace period was not changed.');
+  revalidatePath(path); revalidatePath('/admin/plans');
+}
+
+export async function issueEnterpriseQuote(form: FormData) {
+  const { client, role } = await adminActionContext();
+  const path = '/admin/subscriptions';
+  if (role !== 'SUPER_ADMIN') fail(path, 'Only a SUPER_ADMIN can issue Enterprise quotes.');
+  const requestId = text(form, 'request_id'); const period = text(form, 'period');
+  const terms = text(form, 'terms'); const reference = text(form, 'reference');
+  const dollars = Number(text(form, 'amount_usd'));
+  const amountMinor = Math.round(dollars * 100);
+  if (!/^[0-9a-f-]{36}$/i.test(requestId) || !['month', 'year'].includes(period) || !Number.isFinite(dollars) || !Number.isSafeInteger(amountMinor) || amountMinor <= 0
+    || terms.length < 5 || terms.length > 2000 || reference.length < 3 || reference.length > 120) fail(path, 'Provide a valid amount, period, terms and quote reference.');
+  const { error } = await client.rpc('platform_set_enterprise_quote', { p_request_id: requestId, p_amount_minor: amountMinor, p_period: period, p_terms: terms, p_reference: reference });
+  if (error) fail(path, 'The quote was not saved. The request may have been answered already, or the reference is not unique.');
+  revalidatePath(path); revalidatePath('/dashboard/plan');
+  fail(path, 'Enterprise quote sent to the merchant.');
 }

@@ -192,6 +192,21 @@ export function makePayPalAdapter(context: AdapterContext = {}): PaymentProvider
       if (!created.id || !approval?.href || !approval.href.startsWith('https://')) throw new Error('PayPal returned an incomplete order.');
       return { providerSessionId: created.id, checkoutUrl: approval.href, providerPaymentIntentId: null };
     },
+    captureApprovedOrder: async (providerOrderId: string): Promise<{ captured: boolean }> => {
+      if (!context.credentials?.clientId || !context.credentials?.clientSecret) throw new Error('PayPal is not configured.');
+      if (!/^[A-Za-z0-9-]{8,64}$/.test(providerOrderId)) throw new Error('Invalid PayPal order reference.');
+      const token = await accessToken(context);
+      const response = await fetch(`${apiBase(context)}/v2/checkout/orders/${encodeURIComponent(providerOrderId)}/capture`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'PayPal-Request-Id': `capture-${providerOrderId}` },
+        body: '{}',
+        cache: 'no-store',
+      });
+      if (response.ok) return { captured: true };
+      const detail = await response.json().catch(() => null) as { details?: Array<{ issue?: string }> } | null;
+      if (response.status === 422 && detail?.details?.some((item) => item.issue === 'ORDER_ALREADY_CAPTURED')) return { captured: false };
+      throw new Error('PayPal could not capture the approved order.');
+    },
     createRefund: async (request: RefundRequest): Promise<{ providerRefundId: string }> => {
       if (!context.credentials?.clientId || !context.credentials?.clientSecret) throw new Error('PayPal is not configured.');
       if (!request.paymentIntentId) throw new Error('A verified PayPal capture ID is required for a refund.');

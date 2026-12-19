@@ -2,6 +2,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { supabase } from '@/lib/supabase/server';
 import { formatMoney } from '@/lib/commerce/format';
+import { paymentServiceClient } from '@/lib/payments/server-client';
+import { resolvePaymentAdapter } from '@/lib/payments/registry';
+import { sha256Hex } from '@/lib/payments/signature.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,14 +24,31 @@ export default async function CheckoutReturnPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ provider?: string; simulated?: string }>;
+  searchParams: Promise<{ provider?: string; simulated?: string; token?: string }>;
 }) {
   const [{ token }, query] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f]{64}$/.test(token)) notFound();
   const client = await supabase({ readOnly: true });
   const { data, error } = await client.rpc('get_checkout_session', { p_public_token: token });
   if (error || !data || typeof data !== 'object') notFound();
-  const session = data as Session;
+  let session = data as Session;
+  // PayPal only moves an approved order to captured when the merchant's server captures it. Capturing is
+  // idempotent and writes no payment state: the order is still marked paid only by the verified webhook.
+  if (query.provider === 'paypal' && query.token && session.payment_status !== 'paid') {
+    try {
+      const service = paymentServiceClient();
+      const { data: context } = await service.rpc('get_provider_capture_context', { p_public_token_hash: sha256Hex(token) });
+      const capture = context as { provider_code: string; provider_session_id: string; connection_id: string | null; organization_id: string; mode: 'test' | 'live' | null } | null;
+      if (capture && capture.provider_session_id === query.token && capture.connection_id) {
+        const adapter = await resolvePaymentAdapter({ code: capture.provider_code, connectionId: capture.connection_id, organizationId: capture.organization_id, mode: capture.mode ?? undefined });
+        await adapter?.captureApprovedOrder?.(capture.provider_session_id);
+        const refreshed = await client.rpc('get_checkout_session', { p_public_token: token });
+        if (!refreshed.error && refreshed.data && typeof refreshed.data === 'object') session = refreshed.data as Session;
+      }
+    } catch {
+      // Capture is best-effort here; the status below stays pending until PayPal confirms by webhook.
+    }
+  }
   const paid = session.payment_status === 'paid' || session.payment_status === 'partially_refunded' || session.payment_status === 'refunded';
 
   return (

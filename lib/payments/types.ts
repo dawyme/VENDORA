@@ -128,6 +128,8 @@ export type PaymentProviderAdapter = {
   verifyWebhook(rawBody: string, headers: Headers): Promise<VerifiedWebhookEvent | null>;
   createSession(request: PaymentSessionRequest): Promise<CreatedPaymentSession>;
   createRefund(request: RefundRequest): Promise<{ providerRefundId: string }>;
+  /** Optional: capture a buyer-approved provider order. Never marks anything paid; only a verified webhook does. */
+  captureApprovedOrder?(providerOrderId: string): Promise<{ captured: boolean }>;
   /** Optional non-payment connectivity check used by merchant settings. */
   testConnection?: () => Promise<{ ok: boolean; message: string }>;
 };

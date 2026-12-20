@@ -35,13 +35,13 @@ export default async function CheckoutReturnPage({
   let captureNote: string | null = null;
   // PayPal only moves an approved order to captured when the merchant's server captures it. Capturing is
   // idempotent and writes no payment state: the order is still marked paid only by the verified webhook.
-  if ((query.provider === 'paypal' || session.provider_code === 'paypal') && query.token && session.payment_status !== 'paid') {
+  if ((query.provider === 'paypal' || session.provider_code === 'paypal') && session.payment_status !== 'paid') {
     try {
       const service = paymentServiceClient();
       const { data: context } = await service.rpc('get_provider_capture_context', { p_public_token_hash: sha256Hex(token) });
       const capture = context as { provider_code: string; provider_session_id: string; connection_id: string | null; organization_id: string; mode: 'test' | 'live' | null } | null;
       if (!capture) captureNote = 'No pending PayPal payment was found for this checkout, so no capture was attempted.';
-      else if (capture.provider_session_id !== query.token) captureNote = 'The PayPal order in the return link does not match this checkout, so no capture was attempted.';
+      else if (query.token && capture.provider_session_id !== query.token) captureNote = 'The PayPal order in the return link does not match this checkout, so no capture was attempted.';
       else if (!capture.connection_id) captureNote = 'This payment has no merchant PayPal connection, so no capture was attempted.';
       else {
         const adapter = await resolvePaymentAdapter({ code: capture.provider_code, connectionId: capture.connection_id, organizationId: capture.organization_id, mode: capture.mode ?? undefined });
@@ -55,11 +55,9 @@ export default async function CheckoutReturnPage({
       }
     } catch (error) {
       // Capture is best-effort here; the status below stays pending until PayPal confirms by webhook.
-      const known = ['PayPal is not configured.', 'PayPal OAuth token request failed.', 'PayPal could not capture the approved order.', 'Invalid PayPal order reference.'];
+      const known = ['PayPal is not configured.', 'PayPal OAuth token request failed.', 'PayPal could not capture the approved order.', 'Invalid PayPal order reference.', 'PayPal has not approved this order yet.'];
       captureNote = error instanceof Error && known.includes(error.message) ? error.message : 'PayPal capture could not be completed.';
     }
-  } else if ((query.provider === 'paypal' || session.provider_code === 'paypal') && !query.token && session.payment_status !== 'paid') {
-    captureNote = 'This page was opened without PayPal\'s order reference (for example via Refresh status), so no capture was attempted. Return from PayPal again to capture.';
   }
   const paid = session.payment_status === 'paid' || session.payment_status === 'partially_refunded' || session.payment_status === 'refunded';
 

@@ -56,7 +56,7 @@ export default async function CheckoutReturnPage({
     } catch (error) {
       // Capture is best-effort here; the status below stays pending until PayPal confirms by webhook.
       const known = ['PayPal is not configured.', 'PayPal OAuth token request failed.', 'PayPal could not capture the approved order.', 'Invalid PayPal order reference.', 'PayPal has not approved this order yet.'];
-      captureNote = error instanceof Error && known.includes(error.message) ? error.message : 'PayPal capture could not be completed.';
+      captureNote = error instanceof Error && (known.includes(error.message) || /^PayPal capture failed( \(HTTP \d{3}\)|: [A-Z0-9_]{3,64})\.?$/.test(error.message)) ? error.message : 'PayPal capture could not be completed.';
     }
   }
   const paid = session.payment_status === 'paid' || session.payment_status === 'partially_refunded' || session.payment_status === 'refunded';

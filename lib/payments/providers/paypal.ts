@@ -206,7 +206,8 @@ export function makePayPalAdapter(context: AdapterContext = {}): PaymentProvider
       const detail = await response.json().catch(() => null) as { details?: Array<{ issue?: string }> } | null;
       if (response.status === 422 && detail?.details?.some((item) => item.issue === 'ORDER_ALREADY_CAPTURED')) return { captured: false };
       if (response.status === 422 && detail?.details?.some((item) => item.issue === 'ORDER_NOT_APPROVED')) throw new Error('PayPal has not approved this order yet.');
-      throw new Error('PayPal could not capture the approved order.');
+      const issue = detail?.details?.[0]?.issue;
+      throw new Error(typeof issue === 'string' && /^[A-Z0-9_]{3,64}$/.test(issue) ? `PayPal capture failed: ${issue}` : `PayPal capture failed (HTTP ${response.status}).`);
     },
     createRefund: async (request: RefundRequest): Promise<{ providerRefundId: string }> => {
       if (!context.credentials?.clientId || !context.credentials?.clientSecret) throw new Error('PayPal is not configured.');

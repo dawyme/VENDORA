@@ -6,11 +6,14 @@ import { categoryLabel, normalizeThemeSettings, themeStyle } from '@/lib/themes/
 import type { ThemeManifest, ThemeNavigationItem, ThemeSection, ThemeSettings } from '@/lib/themes/catalog.mjs';
 import { ThemeArtwork } from '@/lib/themes/ThemeArtwork';
 import { rollbackTheme, saveThemeDraft } from './theme-actions';
+import { LivePreview, type PreviewStore } from './LivePreview';
+import type { ThemeProduct } from '@/lib/themes/ThemeStorefront';
 
 type ManagedTheme = ThemeManifest & { access_tier?: 'free' | 'premium' };
 type Draft = { theme_id: string; version: string; settings: ThemeSettings; status: 'draft' | 'published'; updated_at?: string };
 type History = { id: string; action: 'published' | 'rolled_back'; theme_id: string | null; version: string | null; created_at: string };
 type Props = {
+  previewStore: PreviewStore; previewProducts: ThemeProduct[];
   storeId: string; slug: string; themes: ManagedTheme[];
   currentThemeId?: string | null; currentVersion?: string | null; currentSettings?: ThemeSettings;
   draft?: Draft | null; history?: History[];
@@ -19,7 +22,7 @@ type Props = {
 const fonts = ['theme', 'serif', 'sans', 'display', 'mono', 'rounded'] as const;
 const sectionLabels: Record<ThemeSection, string> = { hero: 'Hero', 'featured-products': 'Featured products', categories: 'Categories', story: 'Our story', newsletter: 'Newsletter' };
 
-export function ThemeManager({ storeId, slug, themes, currentThemeId, currentVersion, currentSettings, draft, history = [] }: Props) {
+export function ThemeManager({ previewStore, previewProducts, storeId, slug, themes, currentThemeId, currentVersion, currentSettings, draft, history = [] }: Props) {
   const initialId = draft?.theme_id ?? currentThemeId ?? themes[0]?.id ?? '';
   const [selectedId, setSelectedId] = useState(initialId);
   const selected = themes.find((theme) => theme.id === selectedId) ?? themes[0];
@@ -47,6 +50,7 @@ export function ThemeManager({ storeId, slug, themes, currentThemeId, currentVer
   };
   return <section className="theme-manager" aria-labelledby="theme-manager-title">
     <div className="theme-manager-heading"><div><span className="eyebrow-label">PREMIUM THEME ENGINE <i /></span><h2 id="theme-manager-title">Make the storefront yours.</h2><p>Install a design as a private draft, customize it, preview every screen, then publish when ready.</p></div><Link href="/themes" className="theme-manager-browse">Browse all {themes.length} themes <span>↗</span></Link></div>
+    <LivePreview store={previewStore} products={previewProducts} manifest={selected} settings={settings} />
     <div className="theme-manager-grid">
       <form className="theme-manager-editor" action={saveThemeDraft}>
         <input type="hidden" name="store_id" value={storeId} /><input type="hidden" name="slug" value={slug} /><input type="hidden" name="theme_id" value={selected.id} /><input type="hidden" name="version" value={selected.version} /><input type="hidden" name="settings" value={JSON.stringify(settings)} />

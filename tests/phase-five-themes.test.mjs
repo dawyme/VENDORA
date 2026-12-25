@@ -135,3 +135,15 @@ test('Phase 5 admin versions, compatibility, access metadata and public lifecycl
   assert.ok(!publicCatalog.some((entry) => entry.manifest.id === theme.id));
   await assert.rejects(asUser(db, 'authenticated', platformAdmin, () => db.query('select public.platform_register_theme($1::jsonb,$2::boolean,$3::text)', [JSON.stringify({ ...theme, id: 'unsafe-theme', sampleStore: { ...theme.sampleStore, description: '<script>alert(1)</script>' } }), false, 'free'])), /unsafe/);
 });
+
+test('store details and theme publish together and stay private until then', { timeout: 120000 }, async (t) => {
+  const { db, storeA } = await createDb(); t.after(() => db.close());
+  const theme = listThemes()[0];
+  const live = async () => (await db.query('select name, theme_id from public.stores where id=$1', [storeA])).rows[0];
+  await asUser(db, 'authenticated', ownerA, () => db.query('select public.save_store_draft($1,$2,$3,$4,$5,$6,$7)', [storeA, 'Renamed Shop', 'phase-five-shop', 'New copy', null, '', '']));
+  await asUser(db, 'authenticated', ownerA, () => db.query('select public.merchant_save_theme_draft($1,$2,$3,$4::jsonb)', [storeA, theme.id, theme.version, '{}']));
+  assert.deepEqual(await live(), { name: 'Phase Five Shop', theme_id: null });
+  await assert.rejects(asUser(db, 'authenticated', ownerB, () => db.query('select public.publish_store_changes($1)', [storeA])), /permission required/);
+  await asUser(db, 'authenticated', ownerA, () => db.query('select public.publish_store_changes($1)', [storeA]));
+  assert.deepEqual(await live(), { name: 'Renamed Shop', theme_id: theme.id });
+});

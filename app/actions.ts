@@ -112,6 +112,20 @@ export async function saveStore(data: FormData) {
       fail('/dashboard/stores', 'Store creation is paused because a valid plan store limit could not be verified. Existing stores are unchanged.');
     }
   }
+  if (storeId) {
+    // A live store is never edited directly: details are staged until "Publish changes".
+    const { data: current, error: readError } = await client.from('stores').select('status').eq('id', storeId).eq('organization_id', organizationId).maybeSingle();
+    if (readError || !current) fail(`/dashboard/stores/${storeId}`, 'Could not load the store. Nothing was changed.');
+    if (current.status === 'published') {
+      const { error: draftError } = await client.rpc('save_store_draft', {
+        p_store_id: storeId, p_name: name, p_slug: slug, p_description: description, p_logo_url: logoUrl || null,
+        p_seo_title: value(data, 'seo_title'), p_seo_description: value(data, 'seo_description'),
+      });
+      if (draftError) fail(`/dashboard/stores/${storeId}`, 'Could not save the draft. Check that the store URL is available. Your live store is unchanged.');
+      revalidatePath(`/dashboard/stores/${storeId}`);
+      redirect(`/dashboard/stores/${storeId}?saved=1`);
+    }
+  }
   const { data: savedId, error } = await client.rpc('save_store', {
     p_store_id: storeId, p_organization_id: organizationId, p_name: name, p_slug: slug,
     p_description: description, p_logo_url: logoUrl || null,
@@ -136,6 +150,10 @@ export async function setStorePublication(data: FormData) {
   const slug = value(data, 'slug');
   const published = data.get('published') === 'true';
   if (!storeId) fail('/dashboard/stores', 'Store not found.');
+  if (published) {
+    const { error: changesError } = await client.rpc('publish_store_changes', { p_store_id: storeId });
+    if (changesError) fail(`/dashboard/stores/${storeId}`, 'Could not publish your saved changes, so the store was not published.');
+  }
   const { error } = await client.rpc('set_store_publication', { p_store_id: storeId, p_published: published });
   if (error) fail(`/dashboard/stores/${storeId}`, 'Could not update store publication.');
   revalidatePath('/dashboard'); revalidatePath('/dashboard/stores'); revalidatePath(`/dashboard/stores/${storeId}`); revalidatePath(`/s/${slug}`);

@@ -15,6 +15,7 @@ export function SiteChrome({ signedIn, children }: { signedIn: boolean; children
         <Link className="brand" href="/"><span className="brand-mark">V</span> VENDORA<span className="brand-dot">.</span></Link>
         <nav>
           <Link href="/#vision">Our vision</Link>
+        <Link href="/themes">Themes</Link>
           {signedIn ? (
             <Link className="nav-cta" href="/dashboard">Dashboard <span>↗</span></Link>
           ) : (

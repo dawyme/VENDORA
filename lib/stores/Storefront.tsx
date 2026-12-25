@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { formatMoney } from '@/lib/commerce/format';
+import type { ThemeManifest, ThemeSettings } from '@/lib/themes/catalog.mjs';
 
 type Section = { type?: string };
 export type StorefrontVariant = {
@@ -32,6 +33,8 @@ export type PublicStore = {
   name: string; slug: string; description: string; logo_url: string | null;
   primary_color: string; accent_color: string; theme_key: string; homepage_sections: Section[];
   seo_title: string; seo_description: string;
+  theme_id?: string | null; theme_version?: string | null; theme_settings?: ThemeSettings;
+  theme_manifest?: ThemeManifest | null;
 };
 
 const AVAILABILITY_LABEL: Record<StorefrontVariant['availability'], string> = {

@@ -13,6 +13,7 @@ const adminNav = [
     { label: 'Users', href: '/admin/users', icon: '♙' },
     { label: 'Marketplace', href: '/admin/capabilities/marketplace', icon: '◇' },
     { label: 'Products', href: '/admin/products', icon: '▣' },
+    { label: 'Themes', href: '/admin/themes', icon: '▧' },
     { label: 'Orders', href: '/admin/finance', icon: '▤' },
     { label: 'Customers', href: '/admin/capabilities/customers', icon: '♧' },
   ] },

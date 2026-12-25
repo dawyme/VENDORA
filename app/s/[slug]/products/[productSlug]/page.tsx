@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase/server';
 import type { PublicStore, StorefrontProduct } from '@/lib/stores/Storefront';
 import { formatMoney } from '@/lib/commerce/format';
 import { AddToCart, type BuyableVariant } from './AddToCart';
+import { StorefrontRenderer } from '@/lib/themes/StorefrontRenderer';
 
 const AVAILABILITY_LABEL = {
   in_stock: 'In stock',
@@ -48,7 +49,7 @@ export default async function PublicProductPage({ params }: { params: Promise<{ 
   const style = { '--store-primary': store.primary_color, '--store-accent': store.accent_color } as CSSProperties;
   const primary = product.images?.find((img) => img.is_primary) ?? product.images?.[0];
 
-  return (
+  const legacyFallback = (
     <div className={`storefront theme-${store.theme_key}`} style={style}>
       <header className="shop-header">
         <Link className="shop-brand" href={`/s/${store.slug}`} aria-label={store.name}>
@@ -122,4 +123,12 @@ export default async function PublicProductPage({ params }: { params: Promise<{ 
       </footer>
     </div>
   );
+  return <StorefrontRenderer
+    store={store}
+    products={[product]}
+    page="product"
+    product={product}
+    imageBasePath="/api/storefront/images"
+    legacyFallback={legacyFallback}
+  ><AddToCart storeSlug={store.slug} variants={variants} /></StorefrontRenderer>;
 }

@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './theme-engine.css';
+import './dashboard/stores/theme-manager.css';
 import { SiteChrome } from './SiteChrome';
 import { supabase } from '@/lib/supabase/server';
 

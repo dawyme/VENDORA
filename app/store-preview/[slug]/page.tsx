@@ -2,20 +2,42 @@ export const dynamic = 'force-dynamic';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { requireMerchant } from '@/lib/merchant';
-import { Storefront, type StorefrontProduct } from '@/lib/stores/Storefront';
+import type { StorefrontProduct } from '@/lib/stores/Storefront';
+import { StorefrontRenderer } from '@/lib/themes/StorefrontRenderer';
+import { getTheme } from '@/lib/themes/catalog.mjs';
+import type { ThemeDevice } from '@/lib/themes/ThemeStorefront';
+import type { ThemeManifest } from '@/lib/themes/catalog.mjs';
+import { ThemePreviewControls } from '@/lib/themes/ThemePreviewControls';
 
 export const metadata: Metadata = { robots: { index: false, follow: false }, title: 'Private store preview · VENDORA' };
 
-export default async function StorePreviewPage({ params }: { params: Promise<{ slug: string }> }) {
-  const [{ slug }, merchant] = await Promise.all([params, requireMerchant()]);
+type ThemeDraftRow = { theme_id: string; version: string; settings: Record<string, unknown>; status: string };
+
+async function manifestFor(client: Awaited<ReturnType<typeof requireMerchant>>['client'], themeId: string, version: string): Promise<ThemeManifest | null> {
+  const local = getTheme(themeId);
+  const { data, error } = await client.rpc('get_theme_manifest', { p_theme_id: themeId, p_version: version });
+  if (!error) return data && typeof data === 'object' ? data as ThemeManifest : null;
+  // Before the Phase 5 migration, retain the reviewed static preview as a fallback.
+  return local?.version === version ? local : null;
+}
+
+export default async function StorePreviewPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ theme?: string; device?: string }> }) {
+  const [{ slug }, query, merchant] = await Promise.all([params, searchParams, requireMerchant()]);
   const { data: store, error } = await merchant.client
     .from('stores')
-    .select('id,name,slug,description,logo_url,primary_color,accent_color,theme_key,homepage_sections,seo_title,seo_description')
+    .select('*')
     .eq('slug', slug)
     .eq('organization_id', merchant.organizationId)
     .maybeSingle();
   if (error) throw new Error('Unable to load the private preview.');
   if (!store) notFound();
+
+  let draft: ThemeDraftRow | null = null;
+  if (query.theme === 'draft') {
+    const result = await merchant.client.from('merchant_theme_drafts')
+      .select('theme_id,version,settings,status').eq('store_id', store.id).eq('organization_id', merchant.organizationId).maybeSingle();
+    if (!result.error) draft = result.data as ThemeDraftRow | null;
+  }
 
   // Preview displays published products only so it mirrors the live storefront contract.
   // Images resolve through the authenticated member proxy so draft stores still preview properly.
@@ -66,5 +88,22 @@ export default async function StorePreviewPage({ params }: { params: Promise<{ s
     };
   });
 
-  return <Storefront store={store} products={products} preview imageBasePath="/api/commerce/images" />;
+  const device: ThemeDevice = query.device === 'tablet' || query.device === 'mobile' ? query.device : 'desktop';
+  const previewStore = draft ? { ...store, theme_id: draft.theme_id, theme_version: draft.version, theme_settings: draft.settings } : store;
+  const themeId = draft?.theme_id ?? store.theme_id;
+  const version = draft?.version ?? store.theme_version;
+  const manifest = themeId && version ? await manifestFor(merchant.client, themeId, version) : null;
+  const useManifest = Boolean(draft || (manifest && manifest.version === store.theme_version));
+  return <>
+    <ThemePreviewControls basePath={`/store-preview/${store.slug}`} device={device} extraQuery={query.theme === 'draft' ? 'theme=draft' : ''} backHref={`/dashboard/stores/${store.id}`} backLabel="Back to theme manager" />
+    <StorefrontRenderer
+      store={previewStore}
+      products={products}
+      preview
+      imageBasePath="/api/commerce/images"
+      device={device}
+      manifest={useManifest && manifest ? manifest : undefined}
+      settings={draft ? draft.settings : store.theme_settings}
+    />
+  </>;
 }

@@ -1,0 +1,22 @@
+import type { ThemeManifest, ThemeSettings, ThemeSection, ThemeFont } from './catalog.d.mts';
+export { getTheme, listThemes, themeCategories } from './catalog.mjs';
+export const THEME_VERSION: string;
+export const THEME_SECTIONS: ThemeSection[];
+export const THEME_FONTS: ThemeFont[];
+export const THEME_FAMILIES: string[];
+export const THEME_HEADERS: string[];
+export const THEME_HEROES: string[];
+export const THEME_PRODUCT_LAYOUTS: string[];
+export const THEME_DETAIL_LAYOUTS: string[];
+export const LEGACY_THEME_KEYS: string[];
+export class ThemeValidationError extends Error { issues: string[]; }
+export function assertSafeThemeJson(value: unknown, path?: string): void;
+export function normalizeThemeManifest(input: unknown): ThemeManifest;
+export function normalizeThemeSettings(input: unknown, manifest: ThemeManifest): ThemeSettings;
+export function themeStyle(manifest: ThemeManifest, settings?: ThemeSettings): Record<string, string>;
+export function resolveTheme(store: { theme_id?: string | null; theme_version?: string | null; theme_settings?: ThemeSettings; primary_color?: string; accent_color?: string; logo_url?: string | null }, additionalManifests?: ThemeManifest[]): { manifest: ThemeManifest | null; settings: ThemeSettings; compatible: boolean; legacy: boolean };
+export function getPreviewStore(manifest: ThemeManifest): Record<string, unknown>;
+export function getPreviewProducts(manifest: ThemeManifest): Array<Record<string, unknown>>;
+export function filterThemes<T extends ThemeManifest & { featured?: boolean }>(items: T[], options?: { query?: string; category?: string; style?: string; featured?: boolean }): T[];
+export function categoryLabel(category: string): string;
+export function themeCompatibility(manifest: ThemeManifest, version: string): { compatible: boolean; reason: string };

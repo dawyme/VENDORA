@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { supabase } from '@/lib/supabase/server';
-import { Storefront, type PublicStore, type StorefrontProduct } from '@/lib/stores/Storefront';
+import type { PublicStore, StorefrontProduct } from '@/lib/stores/Storefront';
+import { StorefrontRenderer } from '@/lib/themes/StorefrontRenderer';
 import { isMissingRpc } from '@/lib/plan-availability.mjs';
 
 async function loadStore(slug: string): Promise<PublicStore | null> {
@@ -11,14 +12,16 @@ async function loadStore(slug: string): Promise<PublicStore | null> {
   return data as PublicStore;
 }
 
-async function loadPublishedProducts(slug: string): Promise<StorefrontProduct[]> {
+async function loadPublishedProducts(slug: string, query = ''): Promise<StorefrontProduct[]> {
   const client = await supabase({ readOnly: true });
   const { data, error } = await client.rpc('get_published_store_products', { p_slug: slug });
   if (error) {
     if (isMissingRpc(error, 'get_published_store_products')) return [];
     return [];
   }
-  return Array.isArray(data) ? (data as StorefrontProduct[]) : [];
+  const products = Array.isArray(data) ? (data as StorefrontProduct[]) : [];
+  const needle = query.trim().toLowerCase();
+  return needle ? products.filter((product) => `${product.name} ${product.description}`.toLowerCase().includes(needle)) : products;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -32,9 +35,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-export default async function PublishedStorePage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const [store, products] = await Promise.all([loadStore(slug), loadPublishedProducts(slug)]);
+export default async function PublishedStorePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string }> }) {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const [store, products] = await Promise.all([loadStore(slug), loadPublishedProducts(slug, query.q ?? '')]);
   if (!store) notFound();
-  return <Storefront store={store} products={products} imageBasePath="/api/storefront/images" />;
+  return <StorefrontRenderer store={store} products={products} imageBasePath="/api/storefront/images" />;
 }

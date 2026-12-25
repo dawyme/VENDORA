@@ -13,6 +13,8 @@ const groups: Array<{ title: string; items: Item[] }> = [
     { label: 'Products', href: '/dashboard/products', icon: 'products', available: true },
     { label: 'Collections', icon: 'collections', note: 'Coming soon' },
     { label: 'Orders', href: '/dashboard/orders', icon: 'orders', available: true },
+    { label: 'Payments', href: '/dashboard/payments', icon: 'billing', available: true },
+    { label: 'Refunds', href: '/dashboard/refunds', icon: 'orders', available: true },
     { label: 'Customers', href: '/dashboard/customers', icon: 'customers', available: true },
     { label: 'Inventory', href: '/dashboard/inventory', icon: 'inventory', available: true },
   ] },
@@ -24,9 +26,12 @@ const groups: Array<{ title: string; items: Item[] }> = [
     { label: 'Marketing', icon: 'marketing', note: 'Coming soon' }, { label: 'Promotions', icon: 'promotions', note: 'Coming soon' }, { label: 'Analytics', icon: 'analytics', note: 'Coming soon' },
   ] },
   { title: 'OPERATIONS', items: [
-    { label: 'Suppliers', href: '/dashboard/suppliers', icon: 'suppliers', available: true }, { label: 'Integrations', icon: 'integrations', note: 'Coming soon' }, { label: 'Fulfilment', icon: 'fulfilment', note: 'Coming soon' },
+    { label: 'Fulfilment', href: '/dashboard/fulfilment', icon: 'fulfilment', available: true },
+    { label: 'Shipping', href: '/dashboard/shipping', icon: 'store', available: true },
+    { label: 'Suppliers', href: '/dashboard/suppliers', icon: 'suppliers', available: true }, { label: 'Integrations', icon: 'integrations', note: 'Coming soon' },
   ] },
   { title: 'BUSINESS', items: [
+    { label: 'Finance', href: '/dashboard/finance', icon: 'analytics', available: true },
     { label: 'Settings', icon: 'settings', note: 'Coming soon' }, { label: 'Team', icon: 'team', note: 'Coming soon' }, { label: 'Plan & usage', href: '/dashboard/plan', icon: 'billing', available: true },
   ] },
 ];
@@ -83,7 +88,7 @@ export function DashboardShell({ children, organizationName, userEmail, pageTitl
         })}</section>)}
       </nav>
       <div className="sidebar-footer"><div className="sidebar-help-icon">?</div><div><strong>Need a hand?</strong><span>Explore the Vendora guide</span></div><span>↗</span></div>
-      <div className="sidebar-account"><span className="account-avatar">{(userEmail?.[0] ?? organizationName[0] ?? 'V').toUpperCase()}</span><span className="sidebar-account-copy"><strong>{userEmail ?? organizationName}</strong><small>Merchant account</small></span><form action={signOut}><button aria-label="Sign out" title="Sign out">↗</button></form></div>
+      <div className="sidebar-account"><span className="account-avatar">{(userEmail?.[0] ?? organizationName[0] ?? 'V').toUpperCase()}</span><span className="sidebar-account-copy"><strong>{userEmail ?? organizationName}</strong><small>Merchant account</small></span><form action={signOut} className="signout-form"><button type="submit" className="signout-link">Sign out</button></form></div>
     </aside>
     <div className="workspace-main">
       <header className="workspace-topbar">
@@ -95,7 +100,7 @@ export function DashboardShell({ children, organizationName, userEmail, pageTitl
             {searchOpen && <div id="workspace-search-results" className="search-results" role="listbox" aria-label="Workspace destinations"><span className="search-heading">{search.trim() ? 'MATCHING DESTINATIONS' : 'QUICK JUMP'}</span>{results.length ? results.map((item) => <Link href={item.href} role="option" key={item.href} onMouseDown={(event) => event.preventDefault()} onClick={() => { setSearch(''); setSearchOpen(false); }}><Icon name={item.icon} size={15} /><span>{item.label}</span><span className="result-arrow">↗</span></Link>) : <p>No available destination matches “{search}”.</p>}</div>}
           </div>
           <div className="notification-wrap"><button className={`topbar-icon-button ${notificationsOpen ? 'selected' : ''}`} aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((open) => !open); setSearchOpen(false); }}><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button>{notificationsOpen && <div className="notification-popover"><span className="search-heading">NOTIFICATIONS</span><strong>You’re all caught up.</strong><p>Important store and supplier updates will appear here.</p></div>}</div>
-          <span className="topbar-avatar" aria-hidden="true">{(userEmail?.[0] ?? organizationName[0] ?? 'V').toUpperCase()}</span>
+          <form action={signOut} className="signout-form"><button type="submit" className="signout-link">Sign out</button></form><span className="topbar-avatar" aria-hidden="true">{(userEmail?.[0] ?? organizationName[0] ?? 'V').toUpperCase()}</span>
         </div>
       </header>
       <main id="workspace-content" className="workspace-content">{children}</main>

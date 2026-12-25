@@ -13,16 +13,18 @@ const adminNav = [
     { label: 'Users', href: '/admin/users', icon: '♙' },
     { label: 'Marketplace', href: '/admin/capabilities/marketplace', icon: '◇' },
     { label: 'Products', href: '/admin/products', icon: '▣' },
-    { label: 'Orders', href: '/admin/capabilities/orders', icon: '▤' },
+    { label: 'Orders', href: '/admin/finance', icon: '▤' },
     { label: 'Customers', href: '/admin/capabilities/customers', icon: '♧' },
   ] },
   { section: 'MONEY & COMMERCE', items: [
-    { label: 'Payments', href: '/admin/capabilities/payments', icon: '＄' },
-    { label: 'Transactions', href: '/admin/capabilities/transactions', icon: '⇄' },
+    { label: 'Payments', href: '/admin/finance', icon: '＄' },
+    { label: 'Provider directory', href: '/admin/providers', icon: '◈' },
+    { label: 'Transactions', href: '/admin/finance', icon: '⇄' },
+    { label: 'Financial audit', href: '/admin/finance/audit', icon: '≋' },
     { label: 'Commissions', href: '/admin/capabilities/commissions', icon: '%' },
     { label: 'Payouts', href: '/admin/capabilities/payouts', icon: '↗' },
     { label: 'Plans', href: '/admin/plans', icon: '◇' },
-    { label: 'Subscriptions', href: '/admin/capabilities/subscriptions', icon: '↻' },
+    { label: 'Subscriptions', href: '/admin/subscriptions', icon: '↻' },
   ] },
   { section: 'PLATFORM SERVICES', items: [
     { label: 'Domains', href: '/admin/domains', icon: '◎' },
@@ -54,8 +56,8 @@ export function AdminShell({ children, email, role }: { children: React.ReactNod
         return <Link key={item.href} href={item.href} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => setOpen(false)}><span>{item.icon}</span>{item.label}{active && <i/>}</Link>;
       })}</section>)}</nav>
       <div className="admin-guardrail"><span>✓</span><p>Platform actions are permission-checked and recorded in the audit trail.</p></div>
-      <div className="admin-account"><span className="admin-avatar">{email.slice(0,1).toUpperCase()}</span><span className="admin-account-copy"><strong>{email}</strong><small>{role === 'SUPER_ADMIN' ? 'SUPER_ADMIN · BUSINESS ID NULL' : 'PLATFORM_ADMIN'}</small></span><form action={signOut}><button aria-label="Sign out" title="Sign out">↗</button></form></div>
+      <div className="admin-account"><span className="admin-avatar">{email.slice(0,1).toUpperCase()}</span><span className="admin-account-copy"><strong>{email}</strong><small>{role === 'SUPER_ADMIN' ? 'SUPER_ADMIN · BUSINESS ID NULL' : 'PLATFORM_ADMIN'}</small></span><form action={signOut} className="signout-form"><button type="submit" className="signout-link">Sign out</button></form></div>
     </aside>
-    <main className="admin-main"><header className="admin-topbar"><button className="admin-menu-toggle" aria-expanded={open} aria-controls="platform-navigation" aria-label="Toggle administration menu" onClick={() => setOpen((value) => !value)}><span/><span/></button><div className="admin-breadcrumb"><span className="admin-live-dot"/> PLATFORM CONTROL <i>/</i> <strong>{pathname === '/admin/search' ? 'Global search' : adminNav.flatMap((g) => g.items).find((item) => item.href === pathname || (item.href !== '/admin' && pathname.startsWith(item.href)))?.label ?? 'Platform overview'}</strong></div><form action="/admin/search" method="get" className="admin-global-search"><label className="sr-only" htmlFor="admin-global-query">Search platform records</label><span aria-hidden="true">⌕</span><input id="admin-global-query" name="q" type="search" maxLength={100} placeholder="Search merchants, users, products…"/><kbd>↵</kbd></form><div className="admin-topbar-right"><span className="admin-safety-label">PRIVILEGED SESSION</span><span className="admin-avatar">{email.slice(0,1).toUpperCase()}</span></div></header><div className="admin-content">{children}</div><footer className="admin-footer"><span><i/> Privileged control plane</span><span>All times are displayed in your browser’s local timezone.</span></footer></main>
+    <main className="admin-main"><header className="admin-topbar"><button className="admin-menu-toggle" aria-expanded={open} aria-controls="platform-navigation" aria-label="Toggle administration menu" onClick={() => setOpen((value) => !value)}><span/><span/></button><div className="admin-breadcrumb"><span className="admin-live-dot"/> PLATFORM CONTROL <i>/</i> <strong>{pathname === '/admin/search' ? 'Global search' : adminNav.flatMap((g) => g.items).find((item) => item.href === pathname || (item.href !== '/admin' && pathname.startsWith(item.href)))?.label ?? 'Platform overview'}</strong></div><form action="/admin/search" method="get" className="admin-global-search"><label className="sr-only" htmlFor="admin-global-query">Search platform records</label><span aria-hidden="true">⌕</span><input id="admin-global-query" name="q" type="search" maxLength={100} placeholder="Search merchants, users, products…"/><kbd>↵</kbd></form><div className="admin-topbar-right"><span className="admin-safety-label">PRIVILEGED SESSION</span><form action={signOut} className="signout-form"><button type="submit" className="signout-link">Sign out</button></form><span className="admin-avatar">{email.slice(0,1).toUpperCase()}</span></div></header><div className="admin-content">{children}</div><footer className="admin-footer"><span><i/> Privileged control plane</span><span>All times are displayed in your browser’s local timezone.</span></footer></main>
   </div>;
 }

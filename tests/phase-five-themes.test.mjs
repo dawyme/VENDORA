@@ -76,6 +76,9 @@ test('Phase 5 engine validates every distinct manifest and safe settings', () =>
 
 test('Phase 5 database lifecycle preserves tenant isolation and merchant commerce rows', { timeout: 120000 }, async (t) => {
   const { db, orgA, orgB, storeA, storeB } = await createDb(); t.after(() => db.close());
+  const curated = (await db.query('select public.get_published_theme_catalog() as catalog')).rows[0].catalog;
+  assert.equal(curated.length, 12);
+  assert.equal(new Set(curated.map((entry) => entry.manifest.family)).size, 12);
   const theme = listThemes()[0];
   const before = (await db.query(`select (select count(*) from public.merchant_products) as products,(select count(*) from public.orders) as orders,(select count(*) from public.payment_transactions) as payments`)).rows[0];
   await asUser(db, 'authenticated', ownerA, () => db.query('select public.merchant_save_theme_draft($1::uuid,$2::text,$3::text,$4::jsonb)', [storeA, theme.id, theme.version, JSON.stringify({ primaryColor: '#123456', headline: 'A safe draft' })]));

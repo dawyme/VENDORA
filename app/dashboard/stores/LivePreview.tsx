@@ -39,7 +39,7 @@ export function LivePreview({ store, products, manifest, settings }: Props) {
   };
 
   const shown = products.length ? products : (getPreviewProducts(manifest) as ThemeProduct[]);
-  const previewStore = { ...details, name: details.name || 'Your store', primary_color: manifest.palette.primary, accent_color: manifest.palette.accent, theme_key: 'botanical', homepage_sections: [] } as ThemedStore;
+  const previewStore = { ...details, name: details.name || 'Your store', primary_color: manifest.palette.primary, accent_color: manifest.palette.accent, theme_key: 'botanical', homepage_sections: [], seo_title: '', seo_description: '' } as ThemedStore;
 
   return <div className="live-preview">
     <div className="live-preview-bar"><strong>Live preview</strong><small>{products.length ? 'Your published products' : 'Sample products'} · not saved until you save the draft</small><button type="button" aria-expanded={open} onClick={() => { setOpen(!open); setBody(null); }}>{open ? 'Hide' : 'Show'}</button></div>

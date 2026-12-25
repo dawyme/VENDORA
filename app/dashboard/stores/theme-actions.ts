@@ -28,17 +28,22 @@ export async function saveThemeDraft(data: FormData) {
   if (!storeId || !slug || !themeId || !version) fail(storeId || '/dashboard/stores', 'Choose a theme before saving.');
   let settings: unknown;
   try { settings = settingsFrom(data, themeId); } catch { fail(storeId, 'Check the theme settings and try again.'); }
+  // The logo is managed once, in store details.
+  if (settings && typeof settings === 'object') delete (settings as Record<string, unknown>).logoUrl;
   const { error } = await client.rpc('merchant_save_theme_draft', { p_store_id: storeId, p_theme_id: themeId, p_version: version, p_settings: settings });
   if (error) fail(storeId, error.message?.includes('permission') ? 'You do not have permission to edit this storefront.' : 'The theme draft could not be saved. Check the settings and try again.');
   saved(storeId, slug, 'theme_saved');
 }
 
-export async function publishTheme(data: FormData) {
+export async function publishStoreChanges(data: FormData) {
   const { client } = await requireMerchant();
   const storeId = field(data, 'store_id'); const slug = field(data, 'slug');
   if (!storeId || !slug) fail(storeId || '/dashboard/stores', 'Store not found.');
-  const { error } = await client.rpc('merchant_publish_theme', { p_store_id: storeId });
-  if (error) fail(storeId, error.message?.includes('draft') ? 'Save a theme draft before publishing.' : 'The theme could not be published. Your previous storefront is unchanged.');
+  const { data: changed, error } = await client.rpc('publish_store_changes', { p_store_id: storeId });
+  if (error) fail(storeId, 'Your changes could not be published. Your live storefront is unchanged.');
+  if (!changed) fail(storeId, 'There are no saved changes to publish.');
+  const { data: store } = await client.from('stores').select('slug').eq('id', storeId).maybeSingle();
+  if (store && store.slug !== slug) revalidatePath(`/s/${store.slug}`);
   saved(storeId, slug, 'theme_published');
 }
 

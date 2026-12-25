@@ -89,7 +89,9 @@ export default async function StorePreviewPage({ params, searchParams }: { param
   });
 
   const device: ThemeDevice = query.device === 'tablet' || query.device === 'mobile' ? query.device : 'desktop';
-  const previewStore = draft ? { ...store, theme_id: draft.theme_id, theme_version: draft.version, theme_settings: draft.settings } : store;
+  const { data: details } = await merchant.client.from('store_change_drafts').select('name,description,logo_url').eq('store_id', store.id).eq('organization_id', merchant.organizationId).maybeSingle();
+  const base = { ...store, ...(details ?? {}) };
+  const previewStore = draft ? { ...base, theme_id: draft.theme_id, theme_version: draft.version, theme_settings: draft.settings } : base;
   const themeId = draft?.theme_id ?? store.theme_id;
   const version = draft?.version ?? store.theme_version;
   const manifest = themeId && version ? await manifestFor(merchant.client, themeId, version) : null;

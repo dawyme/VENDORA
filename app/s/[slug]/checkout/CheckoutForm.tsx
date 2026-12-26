@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { formatMoney } from '@/lib/commerce/format';
 import { createCheckoutSessionAction } from '@/app/checkout/actions';
 import { checkoutTotals } from '@/lib/payments/checkout-totals';
+import { ISO_COUNTRIES } from '@/lib/commerce/countries';
 
 export const CART_STORAGE_KEY = 'vendora-cart';
 
@@ -208,7 +209,11 @@ export function CheckoutForm({
             <label>City<input name="city" required maxLength={160} autoComplete="address-level2" /></label>
             <label>State / region<input name="region" maxLength={160} autoComplete="address-level1" /></label>
             <label>Postal code<input name="postal_code" maxLength={160} autoComplete="postal-code" /></label>
-            <label>Country<input name="country" required maxLength={160} autoComplete="country-name" /></label>
+            <label>Country (ISO-2)
+              <select name="country" required autoComplete="country" defaultValue="TT">
+                {ISO_COUNTRIES.map((country) => <option value={country.code} key={country.code}>{country.name} ({country.code})</option>)}
+              </select>
+            </label>
             {preferences.order_notes_enabled && <label className="checkout-wide">Order notes (optional)<textarea name="order_notes" maxLength={1000} rows={3} placeholder="Delivery instructions or a note for the merchant" /></label>}
           </div>
         </section>

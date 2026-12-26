@@ -64,6 +64,11 @@ begin
     or char_length(trim(coalesce(clean_address ->> 'country', ''))) < 1 then
     raise exception 'A shipping address with street, city and country is required';
   end if;
+  clean_address := jsonb_set(clean_address, '{country}',
+    to_jsonb(coalesce(public.commerce_normalize_country(clean_address ->> 'country'), '')), true);
+  if clean_address ->> 'country' = '' then
+    raise exception 'Country must be a valid ISO-2 country or legacy country name';
+  end if;
   if not exists (
     select 1 from public.payment_provider_catalog d
     where d.code = clean_provider and d.adapter_profile <> 'none' and d.webhook_profile <> 'none'

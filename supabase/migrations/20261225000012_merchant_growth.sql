@@ -161,6 +161,55 @@ $$;
 revoke all on function public.delete_promotion(uuid, uuid) from public, anon;
 grant execute on function public.delete_promotion(uuid, uuid) to authenticated;
 
+-- Redemption rows are append-only audit history. They count toward promotion
+-- usage only after a successful payment, and never for cancelled or expired
+-- checkouts. This lets an abandoned unpaid checkout be retried without consuming
+-- a promotion slot while preserving the record of the discount that was offered.
+create function public.promotion_redemption_is_counted(p_order_id uuid)
+returns boolean language plpgsql stable security definer set search_path = '' as $$
+declare order_row public.orders%rowtype;
+begin
+  select * into order_row from public.orders where id = p_order_id;
+  if not found then return false; end if;
+  if order_row.status = 'cancelled' then return false; end if;
+  if order_row.payment_status not in ('paid', 'partially_refunded', 'refunded') then return false; end if;
+  if exists (
+    select 1 from public.checkout_sessions cs
+    where cs.order_id = order_row.id and cs.organization_id = order_row.organization_id
+      and (cs.status in ('expired', 'cancelled')
+        or (cs.status = 'created' and cs.expires_at <= now()))
+  ) then return false; end if;
+  return true;
+end;
+$$;
+revoke all on function public.promotion_redemption_is_counted(uuid) from public, anon, authenticated, service_role;
+
+-- Tenant-scoped dashboard projection. It exposes the same non-PII redemption
+-- fields as the table policy plus whether each row counts toward usage.
+create function public.merchant_list_promotion_redemptions(p_organization_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform public.commerce_assert_org_member(p_organization_id);
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'promotion_id', r.promotion_id,
+      'order_id', r.order_id,
+      'discount_minor', r.discount_minor,
+      'currency', r.currency,
+      'created_at', r.created_at,
+      'counted', public.promotion_redemption_is_counted(r.order_id)
+    ) order by r.created_at desc)
+    from (
+      select r.* from public.promotion_redemptions r
+      where r.organization_id = p_organization_id
+      order by r.created_at desc limit 500
+    ) r
+  ), '[]'::jsonb);
+end;
+$$;
+revoke all on function public.merchant_list_promotion_redemptions(uuid) from public, anon;
+grant execute on function public.merchant_list_promotion_redemptions(uuid) to authenticated;
+
 -- Apply a manual code, or the best eligible automatic promotion when the code is empty.
 -- The caller must hold the raw checkout token; no tenant ID or customer PII is accepted.
 create function public.apply_promotion_to_checkout(p_public_token text, p_promotion_code text default '')
@@ -178,6 +227,7 @@ begin
   end if;
   select * into o from public.orders where id = cs.order_id and organization_id = cs.organization_id for update;
   if not found or o.payment_status <> 'unpaid' then raise exception 'Only unpaid orders can be discounted'; end if;
+  if o.status = 'cancelled' then raise exception 'Cancelled orders cannot be discounted'; end if;
   select * into existing_redemption from public.promotion_redemptions where order_id = o.id;
   if found then
     return jsonb_build_object('promotion_applied', true, 'promotion_id', existing_redemption.promotion_id,
@@ -199,12 +249,14 @@ begin
   end if;
   if pr.status <> 'active' or pr.starts_at > now() or pr.ends_at <= now() then raise exception 'This promotion is not currently active'; end if;
   if pr.currency <> o.currency then raise exception 'Promotion currency does not match the order'; end if;
-  select count(*) into usage_count from public.promotion_redemptions where promotion_id = pr.id;
+  select count(*) into usage_count from public.promotion_redemptions r
+  where r.promotion_id = pr.id and public.promotion_redemption_is_counted(r.order_id);
   if pr.usage_limit is not null and usage_count >= pr.usage_limit then raise exception 'This promotion has reached its usage limit'; end if;
   if pr.per_customer_limit is not null then
     select count(*) into customer_count from public.promotion_redemptions r
     join public.checkout_sessions c on c.order_id = r.order_id
-    where r.promotion_id = pr.id and lower(c.buyer_email) = lower(cs.buyer_email);
+    where r.promotion_id = pr.id and lower(c.buyer_email) = lower(cs.buyer_email)
+      and public.promotion_redemption_is_counted(r.order_id);
     if customer_count >= pr.per_customer_limit then raise exception 'This promotion has reached its per-customer limit'; end if;
   end if;
 

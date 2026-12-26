@@ -1,6 +1,7 @@
 import { isUuid, parsePriceToMinor } from '@/lib/commerce/primitives.mjs';
 import { validateShippingAddress } from '@/lib/commerce/validation';
 import { getCatalogEntry, isKnownProviderCode } from './catalog';
+import { normalizeIsoCountryCode } from '@/lib/commerce/countries';
 
 export type CheckoutLine = { variant_id: string; quantity: number };
 
@@ -83,6 +84,9 @@ export function validateCheckoutInput(input: {
   if (!address.value.line1 || !address.value.city || !address.value.country) {
     return { ok: false, error: 'Street, city and country are required for delivery.' };
   }
+  const country = normalizeIsoCountryCode(address.value.country);
+  if (!country) return { ok: false, error: 'Select a valid ISO-2 country.' };
+  address.value.country = country;
   const shippingMethodCode = input.shippingMethodCode.trim();
   if (!/^[a-z][a-z0-9_-]{0,59}$/.test(shippingMethodCode)) return { ok: false, error: 'Select a shipping method.' };
   const providerCode = input.providerCode.trim();

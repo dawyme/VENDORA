@@ -198,6 +198,7 @@ test('promotions recalculate totals, retain history and expose safe analytics', 
   assert.equal(redemption.order_id, checkout.orderId);
   const projection = await rpc(db, 'anon', null, `select public.get_checkout_session($1) as data`, [checkout.token]);
   assert.equal(projection.promotion_code, 'SAVE10'); assert.equal(projection.discount_minor, 1000); assert.equal(projection.total_minor, 9500);
+  await assert.rejects(rpc(db, 'authenticated', ownerB, `select public.merchant_list_promotion_redemptions($1) as data`, [orgA]), /Organization access denied/);
   const otherPromotion = await rpc(db, 'authenticated', ownerB, `select public.save_promotion($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::bool,$7,$8::int,$9::bigint,$10,$11,$12,$13::int,$14::int,$15,$16::jsonb) as data`, savePromotionParams(orgB, storeB, 'OTHER', 'fixed'));
   assert.ok(otherPromotion);
   const otherCheckout = await makeCheckout(db);
@@ -248,4 +249,108 @@ test('product duplication, safe deletion and shipping zones preserve catalog and
   await assert.rejects(rpc(db, 'authenticated', ownerB, `select public.save_shipping_zone($1::uuid,$2::uuid,$3::uuid,$4,$5::text[],$6::jsonb,$7,$8::int)`, [null, orgA, storeA, 'Intrusion', ['TT'], '[]', 'active', 0]), /permission required/);
   await rpc(db, 'authenticated', ownerA, `select public.delete_shipping_zone_method($1::uuid,$2::uuid,$3::uuid)`, [zone, methodA, orgA]);
   await rpc(db, 'authenticated', ownerA, `select public.delete_shipping_zone($1::uuid,$2::uuid)`, [zone, orgA]);
+});
+
+test('checkout keeps flat-rate delivery when no shipping zone is active', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  await rpc(db, 'authenticated', ownerA, `select public.save_payment_provider_config($1::uuid,$2,$3,$4::bool,$5,$6::text[])`, [orgA, 'sandbox', 'test', true, 'Sandbox simulator', ['USD']]);
+  const zone = await rpc(db, 'authenticated', ownerA, `select public.save_shipping_zone($1::uuid,$2::uuid,$3::uuid,$4,$5::text[],$6::jsonb,$7,$8::int) as data`, [null, orgA, storeA, 'Island', ['TT'], JSON.stringify([{ match: 'prefix', postal_code: '100' }]), 'active', 0]);
+  await rpc(db, 'authenticated', ownerA, `select public.save_shipping_zone_method($1::uuid,$2::uuid,$3::uuid)`, [zone, methodA, orgA]);
+  const checkout = (key, wrapper) => {
+    const args = ['workflow-shop', JSON.stringify([{ variant_id: variantA, quantity: 1 }]), `${key}@example.test`, 'Zone Buyer', JSON.stringify({ ...address, country: 'US', postal_code: '999' }), 'standard', 'sandbox', `checkout-${key}`];
+    if (wrapper === 'wallet') return rpc(db, 'anon', null,
+      `select public.create_checkout_session_with_wallet($1,$2::jsonb,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11) as data`, [...args, null, null, 'US']);
+    if (wrapper === 'promotion') return rpc(db, 'anon', null,
+      `select public.create_checkout_session_with_promotion($1,$2::jsonb,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12) as data`, [...args, null, null, 'US', '']);
+    return rpc(db, 'anon', null, `select public.create_checkout_session($1,$2::jsonb,$3,$4,$5::jsonb,$6,$7,$8) as data`, args);
+  };
+  const wrappers = ['legacy', 'wallet', 'promotion'];
+
+  // An active zone still rejects a destination outside its rules on every wrapper.
+  for (const wrapper of wrappers) await assert.rejects(checkout(`active-${wrapper}-mismatch`, wrapper), /selected shipping method/);
+  await rpc(db, 'authenticated', ownerA, `select public.save_shipping_zone($1::uuid,$2::uuid,$3::uuid,$4,$5::text[],$6::jsonb,$7,$8::int)`, [zone, orgA, storeA, 'Island', ['TT'], JSON.stringify([{ match: 'prefix', postal_code: '100' }]), 'inactive', 0]);
+
+  // Inactive-only zones do not accidentally disable any legacy flat-rate flow.
+  for (const wrapper of wrappers) {
+    const fallback = await checkout(`inactive-${wrapper}-fallback`, wrapper);
+    assert.match(fallback.checkout_token, /^[0-9a-f]{64}$/);
+  }
+  await rpc(db, 'authenticated', ownerA, `select public.delete_shipping_zone_method($1::uuid,$2::uuid,$3::uuid)`, [zone, methodA, orgA]);
+  await rpc(db, 'authenticated', ownerA, `select public.delete_shipping_zone($1::uuid,$2::uuid)`, [zone, orgA]);
+  const noZone = await checkout('no-zone-fallback', 'legacy');
+  assert.match(noZone.checkout_token, /^[0-9a-f]{64}$/);
+});
+
+test('checkout normalizes legacy and lowercase countries at the database boundary', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  await rpc(db, 'authenticated', ownerA, `select public.save_payment_provider_config($1::uuid,$2,$3,$4::bool,$5,$6::text[])`, [orgA, 'sandbox', 'test', true, 'Sandbox simulator', ['USD']]);
+  const checkout = (key, country) => rpc(db, 'anon', null,
+    `select public.create_checkout_session($1,$2::jsonb,$3,$4,$5::jsonb,$6,$7,$8) as data`,
+    ['workflow-shop', JSON.stringify([{ variant_id: variantA, quantity: 1 }]), `${key}@example.test`, 'Country Buyer', JSON.stringify({ ...address, country }), 'standard', 'sandbox', `checkout-${key}`]);
+  for (const [key, country] of [['legacy-name', 'Trinidad and Tobago'], ['lowercase-code', 'tt']]) {
+    const result = await checkout(key, country);
+    const stored = await db.query(`select address->>'country' as country from public.order_shipping_addresses where order_id=$1`, [result.order_id]);
+    assert.equal(stored.rows[0].country, 'TT');
+  }
+  await assert.rejects(checkout('invalid-code', 'ZZ'), /valid ISO-2 country/);
+});
+
+test('promotion usage ignores unpaid, expired and cancelled orders', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  const createPromotion = (code, usageLimit = 1, perCustomerLimit = null) => {
+    const params = savePromotionParams(orgA, storeA, code);
+    params[12] = usageLimit; // Abandoned checkouts must not consume a counted use.
+    params[13] = perCustomerLimit;
+    return rpc(db, 'authenticated', ownerA, `select public.save_promotion($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::bool,$7,$8::int,$9::bigint,$10,$11,$12,$13::int,$14::int,$15,$16::jsonb) as data`, params);
+  };
+  const apply = (token, code) => rpc(db, 'anon', null, `select public.apply_promotion_to_checkout($1,$2) as data`, [token, code]);
+  const counted = async (orderId) => {
+    const rows = await rpc(db, 'authenticated', ownerA, `select public.merchant_list_promotion_redemptions($1) as data`, [orgA]);
+    return rows.find((row) => row.order_id === orderId)?.counted;
+  };
+  const markPaid = async (orderId) => {
+    await db.query(`select set_config('request.jwt.claim.role','service_role',false), set_config('vendora.payment_webhook_verified','on',false)`);
+    await db.query(`update public.orders set status='confirmed',payment_status='paid',payment_provider='sandbox',payment_verified_at=now() where id=$1`, [orderId]);
+    await db.query(`update public.checkout_sessions set status='paid' where order_id=$1`, [orderId]);
+    await db.query(`select set_config('request.jwt.claim.role','',false), set_config('vendora.payment_webhook_verified','',false)`);
+  };
+
+  await createPromotion('UNPAID1');
+  const unpaid = await makeCheckout(db);
+  await apply(unpaid.token, 'UNPAID1');
+  assert.equal(await counted(unpaid.orderId), false);
+  const unpaidRetry = await makeCheckout(db);
+  assert.equal((await apply(unpaidRetry.token, 'UNPAID1')).promotion_applied, true);
+
+  await createPromotion('EXPIRED1');
+  const expired = await makeCheckout(db);
+  await apply(expired.token, 'EXPIRED1');
+  await db.query(`update public.checkout_sessions set expires_at=now()-interval '1 minute' where order_id=$1`, [expired.orderId]);
+  assert.equal(await counted(expired.orderId), false);
+  const expiredRetry = await makeCheckout(db);
+  assert.equal((await apply(expiredRetry.token, 'EXPIRED1')).promotion_applied, true);
+
+  await createPromotion('CANCELLED1');
+  const cancelled = await makeCheckout(db);
+  await apply(cancelled.token, 'CANCELLED1');
+  await rpc(db, 'authenticated', ownerA, `select public.transition_order_status($1::uuid,$2::uuid,'cancelled','test cancellation')`, [orgA, cancelled.orderId]);
+  assert.equal(await counted(cancelled.orderId), false);
+  const cancelledRetry = await makeCheckout(db);
+  assert.equal((await apply(cancelledRetry.token, 'CANCELLED1')).promotion_applied, true);
+
+  // A successful payment is the control: it counts and reaches the usage limit.
+  await markPaid(unpaidRetry.orderId);
+  assert.equal(await counted(unpaidRetry.orderId), true);
+  const overLimit = await makeCheckout(db);
+  await assert.rejects(apply(overLimit.token, 'UNPAID1'), /usage limit/);
+
+  // Per-customer limits use the same counted lifecycle, not redemption history.
+  await createPromotion('CUSTOMER1', null, 1);
+  const customerFirst = await makeCheckout(db);
+  await apply(customerFirst.token, 'CUSTOMER1');
+  const customerRetry = await makeCheckout(db);
+  assert.equal((await apply(customerRetry.token, 'CUSTOMER1')).promotion_applied, true);
+  await markPaid(customerRetry.orderId);
+  const customerOverLimit = await makeCheckout(db);
+  await assert.rejects(apply(customerOverLimit.token, 'CUSTOMER1'), /per-customer limit/);
 });

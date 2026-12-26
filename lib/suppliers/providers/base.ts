@@ -1,5 +1,5 @@
-import { requestSupplierApi, type SupplierHttpMethod } from '../http';
-import { SupplierAuthError, SupplierCapabilityError, SupplierValidationError } from '../errors';
+import { requestSupplierApi, validatePublicSupplierUrl, type SupplierHttpMethod } from '../http';
+import { SupplierAuthError, SupplierCapabilityError } from '../errors';
 import { validateSupplierInventory, validateSupplierProduct } from '../normalization';
 import type {
   Availability,
@@ -151,8 +151,9 @@ export abstract class BaseSupplierAdapter implements SupplierAdapter {
   protected baseUrl(): string {
     const configured = stringSetting(this.settings, 'baseUrl', '').trim();
     const base = configured || this.defaultBaseUrl;
-    if (!/^https:\/\//i.test(base)) throw new SupplierValidationError('Supplier base URL must be HTTPS.', this.providerKey);
-    return base.replace(/\/+$/, '');
+    // HTTPS-only public hosts: merchant-configured URLs cannot point at
+    // loopback, private, link-local or otherwise non-public addresses.
+    return validatePublicSupplierUrl(base, this.providerKey).toString().replace(/\/+$/, '');
   }
 
   protected headers(extra: Record<string, string> = {}): Record<string, string> {

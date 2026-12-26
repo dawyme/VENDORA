@@ -1,4 +1,5 @@
 import { SupplierApiError, SupplierAuthError, SupplierCapabilityError, SupplierValidationError } from '../errors';
+import { validatePublicSupplierUrl } from '../http';
 import { verifyLooseHmacSignature } from '../security';
 import type {
   SupplierCapabilities,
@@ -79,8 +80,9 @@ export class CustomApiAdapter extends BaseSupplierAdapter {
   protected override baseUrl(): string {
     const configured = stringSetting(this.settings, 'baseUrl', '').trim();
     if (!configured) throw new SupplierValidationError('The custom supplier base URL is not configured.', 'custom_api');
-    if (!/^https:\/\//i.test(configured)) throw new SupplierValidationError('Supplier base URL must be HTTPS.', 'custom_api');
-    return configured.replace(/\/+$/, '');
+    // Merchant-configured URL: HTTPS public hosts only — private, loopback and
+    // link-local addresses (including cloud metadata) are rejected.
+    return validatePublicSupplierUrl(configured, 'custom_api').toString().replace(/\/+$/, '');
   }
 
   private authHeaders(): Record<string, string> {

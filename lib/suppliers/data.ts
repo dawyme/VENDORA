@@ -256,8 +256,18 @@ export async function saveSupplierSyncCursor(client: SupabaseClient, connectionI
   if (error) fail('save supplier sync cursor', error);
 }
 
+/**
+ * Actor handling (enforced in the database by
+ * 20261226120000_supplier_actor_and_paid_order_guards.sql): for signed-in
+ * callers the RPCs identify the actor from auth.uid() and never trust a
+ * supplied user ID. Only the service-role client may pass an explicit actor
+ * (scheduled sync / webhook processing) or omit one for system records
+ * (webhook events and operation logs). The value passed here is therefore
+ * either the authenticated user's own ID or a service-side actor — it is
+ * never authorization by itself.
+ */
 export async function recordSupplierLog(client: SupabaseClient, input: {
-  connectionId: string; operation: string; level: 'info' | 'warning' | 'error'; message: string; metadata?: Record<string, unknown>; actorUserId: string;
+  connectionId: string; operation: string; level: 'info' | 'warning' | 'error'; message: string; metadata?: Record<string, unknown>; actorUserId: string | null;
 }): Promise<string> {
   const { data, error } = await client.rpc('record_supplier_operation_log', {
     p_connection_id: input.connectionId,

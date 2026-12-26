@@ -1,4 +1,5 @@
 import { SupplierApiError, SupplierAuthError, SupplierValidationError } from '../errors';
+import { validatePublicSupplierUrl } from '../http';
 import { verifyLooseHmacSignature } from '../security';
 import type {
   SupplierCapabilities,
@@ -69,8 +70,7 @@ export class TTRegionalAdapter extends BaseSupplierAdapter {
   protected override baseUrl(): string {
     const configured = stringSetting(this.settings, 'baseUrl', '').trim();
     if (!configured) throw new SupplierValidationError('The regional supplier base URL is not configured.', 'tt_regional');
-    if (!/^https:\/\//i.test(configured)) throw new SupplierValidationError('Supplier base URL must be HTTPS.', 'tt_regional');
-    return configured.replace(/\/+$/, '');
+    return validatePublicSupplierUrl(configured, 'tt_regional').toString().replace(/\/+$/, '');
   }
 
   private authHeader(): Record<string, string> {

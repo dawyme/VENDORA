@@ -4,13 +4,14 @@ import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { installSupplierProviders, installedSupplierProviderKeys, createInstalledSupplierAdapter } from '../lib/suppliers/providers/index.ts';
 import { supplierProviderCatalog, supplierStatusLabel, supplierCapabilityList } from '../lib/suppliers/catalog.ts';
-import { redactUrl, redactHeaders, requestSupplierApi } from '../lib/suppliers/http.ts';
+import { redactUrl, redactHeaders, requestSupplierApi, validatePublicSupplierUrl, isPublicIpAddress } from '../lib/suppliers/http.ts';
 import { SupplierApiError, SupplierCapabilityError, SupplierAuthError, safeSupplierError } from '../lib/suppliers/errors.ts';
 import { encryptSupplierCredentialsObject, decryptSupplierCredentialsObject, verifyLooseHmacSignature, supplierCredentialHint } from '../lib/suppliers/security.ts';
 import { normalizePriceRule, applyPriceRule, buildMerchantProductDraft, assertMappingTarget } from '../lib/suppliers/mapping.ts';
 import { validateSupplierProduct } from '../lib/suppliers/normalization.ts';
 
-const migration = readFileSync('supabase/migrations/20261226000000_supplier_adapter_engine.sql', 'utf8');
+const migration = readFileSync('supabase/migrations/20261226082151_supplier_adapter_engine.sql', 'utf8');
+const hardeningMigration = readFileSync('supabase/migrations/20261226120000_supplier_actor_and_paid_order_guards.sql', 'utf8');
 
 test('supplier adapter catalog is honest about providers, capabilities and partnership gates', () => {
   assert.ok(supplierProviderCatalog.length >= 7);
@@ -74,6 +75,67 @@ test('supplier HTTP runtime redacts secrets and refuses insecure base URLs', asy
     () => requestSupplierApi({ method: 'GET', baseUrl: 'https://127.0.0.1:1', path: '/products', timeoutMs: 100, maxAttempts: 1 }),
     (error) => error instanceof SupplierApiError || error.name === 'SupplierTimeoutError',
   );
+});
+
+test('custom supplier URLs cannot reach private, loopback or link-local addresses', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => { fetchCalls += 1; throw new Error('network must not be reached'); };
+  try {
+    const blocked = [
+      'https://127.0.0.1/admin',
+      'https://127.1/admin',
+      'https://2130706433/admin',            // decimal 127.0.0.1
+      'https://0x7f000001/admin',            // hex 127.0.0.1
+      'https://0177.0.0.1/admin',            // octal 127.0.0.1
+      'https://10.0.0.9/products',
+      'https://172.16.0.9/products',
+      'https://192.168.1.1/products',
+      'https://100.64.1.1/products',         // CGNAT
+      'https://0.0.0.0/products',
+      'https://169.254.169.254/latest/meta-data/',
+      'https://2852039166/latest/meta-data/', // decimal 169.254.169.254
+      'https://[::1]/admin',
+      'https://[::ffff:127.0.0.1]/admin',     // IPv4-mapped loopback
+      'https://[fe80::1]/admin',             // link-local
+      'https://[fd00::1]/admin',             // unique-local
+      'https://localhost/admin',
+      'https://supplier.local/admin',
+      'https://metadata/admin',              // single-label internal name
+      'https://user:password@8.8.8.8/products', // embedded credentials
+      'https://supplier.example.com@169.254.169.254/latest/meta-data/', // userinfo host trick
+      'http://supplier.example.com/products',   // not HTTPS
+    ];
+    for (const baseUrl of blocked) {
+      assert.throws(() => validatePublicSupplierUrl(baseUrl), /public HTTPS/, baseUrl);
+      await assert.rejects(
+        () => requestSupplierApi({ method: 'GET', baseUrl, path: '/products', maxAttempts: 1 }),
+        /public HTTPS/,
+        baseUrl,
+      );
+    }
+    assert.equal(fetchCalls, 0);
+
+    // The custom adapter itself refuses a metadata/private base URL before any request.
+    const custom = createInstalledSupplierAdapter('custom_api', {
+      baseUrl: 'https://169.254.169.254/latest', endpoint_products: '/products',
+    });
+    await custom.connect({});
+    await assert.rejects(() => custom.testConnection(), /public HTTPS/);
+    assert.equal(fetchCalls, 0);
+
+    // Public HTTPS supplier endpoints remain allowed by the synchronous validator.
+    for (const url of ['https://api.printful.com', 'https://supplier.example.com/api', 'https://8.8.8.8/api']) {
+      assert.doesNotThrow(() => validatePublicSupplierUrl(url), url);
+    }
+    assert.equal(isPublicIpAddress('8.8.8.8'), true);
+    assert.equal(isPublicIpAddress('2606:4700:4700::1111'), true);
+    for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.0.1', '169.254.169.254', '100.64.0.1', '::1', '::ffff:127.0.0.1', 'fe80::1', 'fd00::1', 'ff02::1']) {
+      assert.equal(isPublicIpAddress(ip), false, ip);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('supplier error taxonomy keeps provider detail out of tenant-visible messages', () => {
@@ -170,6 +232,29 @@ test('supplier migration enables RLS, revokes direct writes and stores no plaint
   assert.match(migration, /grant execute on function public\.get_due_supplier_syncs\(\) to service_role/);
   // Supplier orders cannot be submitted for an unpaid order: the RPC re-validates the actor.
   assert.match(migration, /Only an owner or admin may submit supplier orders/);
+
+  // Hardening follow-up: signed-in callers are identified by auth.uid() only.
+  // The supplied p_actor_user_id is never trusted for authenticated callers;
+  // only the service role may pass or (for system records) omit an actor.
+  assert.match(hardeningMigration, /function public\.supplier_effective_actor\(p_actor_user_id uuid default null\)/);
+  assert.match(hardeningMigration, /auth\.uid\(\)/);
+  assert.match(hardeningMigration, /request\.jwt\.claim\.role.*service_role/);
+  assert.match(hardeningMigration, /Supplier actor does not match the authenticated user/);
+  assert.doesNotMatch(hardeningMigration, /m\.user_id = p_actor_user_id/);
+  for (const rpc of [
+    'save_supplier_connection', 'update_supplier_connection', 'delete_supplier_connection',
+    'mark_supplier_connection_tested', 'record_supplier_sync_run', 'record_supplier_operation_log',
+    'save_supplier_product', 'save_supplier_variant', 'save_supplier_inventory', 'save_supplier_mapping',
+    'delete_supplier_mapping', 'record_supplier_order', 'update_supplier_order',
+    'record_supplier_webhook_event', 'save_supplier_sync_cursor',
+  ]) {
+    assert.match(hardeningMigration, new RegExp(`drop function if exists public\\.${rpc}\\(`), rpc);
+    assert.match(hardeningMigration, new RegExp(`perform public\\.assert_supplier_org_manager\\(`), rpc);
+  }
+  // Paid-order guard lives in the database, not only in the engine.
+  assert.match(hardeningMigration, /Only verified, paid, non-cancelled orders can be submitted to a supplier/);
+  assert.match(hardeningMigration, /Refunded orders cannot be submitted to a supplier/);
+  assert.match(hardeningMigration, /order_row\.payment_status <> 'paid'/);
   const phaseFour = readFileSync('supabase/migrations/20261215130100_phase_four_shipping_fulfilment.sql', 'utf8');
   assert.match(phaseFour, /fulfilment_source = 'merchant' or supplier_connection_id is not null/);
 });

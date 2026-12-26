@@ -41,7 +41,8 @@ lib/suppliers/
                     tracking sync, webhook processing, scheduled sync
   providers/        printful, printify, cjdropshipping, aliexpress, alibaba,
                     tt-regional, custom-api
-supabase/migrations/20261226000000_supplier_adapter_engine.sql
+supabase/migrations/20261226082151_supplier_adapter_engine.sql
+supabase/migrations/20261226120000_supplier_actor_and_paid_order_guards.sql
 ```
 
 ### Adapter contract
@@ -100,6 +101,7 @@ Notes:
 - Every supplier table has RLS enabled and direct writes revoked from `public`, `anon` and `authenticated`.
 - Reads are limited to organization members through RLS policies.
 - All mutations go through SECURITY DEFINER RPCs that re-validate `auth.uid()` membership and the `owner`/`admin` role. The database never trusts the caller’s tenant id.
+- Signed-in RPC callers are identified by `auth.uid()` only. A supplied actor user ID that differs from `auth.uid()` is rejected, so one tenant user cannot impersonate another by passing their ID. Only the service role may pass an explicit actor (validated against membership) or omit one for system records such as webhook events and operation logs.
 - Credential and scheduled-sync RPCs are granted to `service_role` only.
 - Supplier webhook events are recorded per connection and deduplicated on `(connection_id, event_id)`.
 
@@ -107,6 +109,7 @@ Notes:
 
 - `SupplierError.safeMessage` is the only text persisted in tenant-visible logs. Raw provider URLs, response bodies and credential values are never copied into it.
 - `lib/suppliers/http.ts` enforces HTTPS base URLs, bounded timeouts, `redirect: 'error'`, and retries only idempotent calls (GET/HEAD or calls carrying an `Idempotency-Key`). Non-idempotent order creation defaults to a single attempt.
+- Outbound supplier URLs are validated before any request (`validatePublicSupplierUrl` plus a DNS check in `requestSupplierApi`): HTTPS only, no embedded credentials, and the host must be — and must currently resolve to — a public address. Loopback, RFC1918/CGNAT private, link-local (including the `169.254.169.254` cloud-metadata address), multicast/reserved ranges, IPv4-mapped/unique-local IPv6, obfuscated IP encodings (decimal/octal/hex IPv4, which the URL parser normalizes), `localhost`/single-label/`.local`-style internal hostnames are all rejected before `fetch` is called. This applies to the fully-built URL, so a configured endpoint path cannot steer a request to another host, and redirects are refused (`redirect: 'error'`).
 - Supplier order submission uses `vendora-order:<order>:<connection>` as its idempotency key, so retries never duplicate a fulfilment.
 - Scheduled sync is off unless a connection is enabled, tested and explicitly opted in with an interval of 60–10080 minutes.
 
@@ -114,9 +117,11 @@ Notes:
 
 Supplier order submission loads the order server-side and applies `assertFulfillablePaidOrder`: the order must be `paid`, have a verified payment timestamp, no succeeded refund covering the payment, and not be cancelled. The check is independent of any browser input.
 
+The database enforces the same rule independently of the engine: `record_supplier_order` rejects orders that are not `paid` with a verification timestamp, are cancelled, or whose succeeded refunds cover all succeeded payments.
+
 ## Migration
 
-`supabase/migrations/20261226000000_supplier_adapter_engine.sql` is additive:
+`supabase/migrations/20261226082151_supplier_adapter_engine.sql` is additive:
 
 - Adds `credentials_encrypted`, `credential_hint`, `webhook_secret_encrypted`, `webhook_secret_hint`, `api_mode`, `integration_status`, `region`, `provider_account_id`, `last_connection_test_*`, `webhook_path` and `sync_cursor` to `supplier_connections`.
 - Adds `price_rule`, `auto_sync_inventory`, `auto_submit_orders` and `updated_at` to `supplier_product_mappings`.
@@ -125,6 +130,8 @@ Supplier order submission loads the order server-side and applies `assertFulfill
 - Adds the tenant-scoped RPCs listed in `tests/supplier-adapter-engine.test.mjs`.
 
 No existing table is dropped or renamed. No Production data is modified by the migration itself.
+
+`supabase/migrations/20261226120000_supplier_actor_and_paid_order_guards.sql` is a security follow-up (the earlier migration, already applied in Preview, is not edited). It drops and recreates the fifteen supplier RPCs that accepted a caller-supplied `p_actor_user_id`, resolving the actor server-side via `supplier_effective_actor`: signed-in callers are identified only by `auth.uid()` and a mismatched supplied ID is rejected; only the `service_role` may pass an actor ID (validated against membership), and only the service role may omit one — and then only for system records (webhook events, operation logs). It also adds the paid-order guard to `record_supplier_order` in the database (see below).
 
 ## Configuration
 
@@ -166,6 +173,8 @@ The provider must sign the raw body. Printful uses `x-pf-webhook-signature`; Pri
 
 - `tests/suppliers.test.mjs` — registry identity/capability validation, normalization, credential envelopes, paid-order guard.
 - `tests/supplier-adapter-engine.test.mjs` — catalog honesty, adapter installation, custom-adapter capability derivation, HTTP redaction and HTTPS enforcement, error taxonomy, credential object envelopes, webhook HMAC verification, price rules, product drafts, and migration RLS/grant/RPC assertions.
+- `tests/supplier-adapter-engine-db.test.mjs` — disposable-PostgreSQL coverage that signed-in supplier RPC callers are identified by `auth.uid()` (impersonation via a supplied actor ID fails for staff, cross-tenant owners and mismatched owners; only `service_role` may pass or — for system records — omit an actor) and that supplier orders are recorded only for verified paid orders.
+- The SSRF cases in `tests/supplier-adapter-engine.test.mjs` assert that private/loopback/link-local/obfuscated supplier URLs are rejected before any network call.
 
 The PGlite database suites apply every migration in filename order, including the supplier engine migration.
 
@@ -176,7 +185,7 @@ Commands run on this branch:
 ```text
 npm run lint       # 0 errors (2 pre-existing warnings in unrelated files)
 npm run typecheck  # clean
-npm test           # 52/52 tests pass
+npm test           # full suite passes (see test files above)
 npm run build      # production build succeeds
 ```
 
@@ -188,7 +197,7 @@ Preview status and evidence are recorded here as testing completes. The supplier
 
 ### How to test in Preview
 
-1. Apply `supabase/migrations/20261226000000_supplier_adapter_engine.sql` to the isolated Preview Supabase project.
+1. Apply `supabase/migrations/20261226082151_supplier_adapter_engine.sql` and `supabase/migrations/20261226120000_supplier_actor_and_paid_order_guards.sql` to the isolated Preview Supabase project.
 2. Set `SUPPLIER_CREDENTIALS_ENCRYPTION_KEY`, `SUPPLIER_CREDENTIALS_KEY_VERSION`, `VENDORA_ALLOW_LIVE_SUPPLIERS=false`, `VENDORA_SUPPLIER_SANDBOX=false` and `VENDORA_SUPPLIER_CRON_SECRET` in the Preview environment.
 3. Open `/dashboard/suppliers/marketplace`, connect a provider with test credentials, then run **Test connection**.
 4. Run **Import catalog**, then **Sync inventory** for a mapped variant.

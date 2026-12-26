@@ -300,7 +300,7 @@ export async function submitSupplierOrder(
 
 async function loadFulfilableOrder(client: SupabaseClient, orderId: string, organizationId: string): Promise<PaidOrderForFulfilment & { order_number: string; currency: string }> {
   const { data, error } = await client.from('orders')
-    .select('id,organization_id,payment_status,order_status,payment_verified_at,currency,order_number')
+    .select('id,organization_id,payment_status,status,payment_verified_at,currency,order_number')
     .eq('id', orderId).eq('organization_id', organizationId).maybeSingle();
   if (error || !data) throw new SupplierError('Order not found.');
   const { data: refunds, error: refundError } = await client.from('payment_transactions')
@@ -315,7 +315,7 @@ async function loadFulfilableOrder(client: SupabaseClient, orderId: string, orga
     id: String(data.id),
     organizationId: String(data.organization_id),
     paymentStatus: fullyRefunded ? 'refunded' : (data.payment_status as PaidOrderForFulfilment['paymentStatus']),
-    orderStatus: data.order_status as PaidOrderForFulfilment['orderStatus'],
+    orderStatus: data.status as PaidOrderForFulfilment['orderStatus'],
     paymentVerifiedAt: data.payment_verified_at ? String(data.payment_verified_at) : null,
     refundVerifiedAt: fullyRefunded ? new Date().toISOString() : null,
     order_number: String(data.order_number),
@@ -470,7 +470,7 @@ export async function processSupplierWebhook(
   await recordSupplierLog(client, {
     connectionId: input.connectionId, operation: 'webhook', level: 'info',
     message: `Accepted supplier webhook ${eventType} (${eventId}).`,
-    actorUserId: input.actorUserId ?? '',
+    actorUserId: input.actorUserId ?? null,
     metadata: { eventId, eventType },
   });
   return { accepted: true, eventId, eventType, status: 'processed', message: 'Webhook accepted.' };

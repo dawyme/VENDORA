@@ -1,3 +1,5 @@
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { SupplierApiError, SupplierTimeoutError, SupplierValidationError } from './errors';
 
 export type SupplierHttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -53,6 +55,192 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function unsafeSupplierUrl(providerCode?: string | null): SupplierApiError {
+  return new SupplierApiError('Supplier URL is not a public HTTPS address.', {
+    status: 0,
+    retryable: false,
+    safeMessage: 'The supplier connection URL is not a public secure address.',
+    providerCode: providerCode ?? null,
+  });
+}
+
+function ipv4ToInt(value: string): number | null {
+  const parts = value.split('.');
+  if (parts.length !== 4) return null;
+  let result = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const octet = Number(part);
+    if (octet > 255) return null;
+    result = ((result << 8) | octet) >>> 0;
+  }
+  return result;
+}
+
+function parseIpv6(input: string): bigint | null {
+  let value = input.trim().toLowerCase();
+  if (value.startsWith('[') && value.endsWith(']')) value = value.slice(1, -1);
+  if (!value || value.includes('%')) return null;
+  let embedded: bigint[] = [];
+  if (value.includes('.')) {
+    const separator = value.lastIndexOf(':');
+    if (separator < 0) return null;
+    const v4 = ipv4ToInt(value.slice(separator + 1));
+    if (v4 === null) return null;
+    embedded = [BigInt((v4 >>> 16) & 0xffff), BigInt(v4 & 0xffff)];
+    value = value.slice(0, separator);
+  }
+  const halves = value.split('::');
+  if (halves.length > 2) return null;
+  const parseGroups = (section: string): bigint[] | null => {
+    if (section === '') return [];
+    const groups: bigint[] = [];
+    for (const group of section.split(':')) {
+      if (!/^[0-9a-f]{1,4}$/.test(group)) return null;
+      groups.push(BigInt(Number.parseInt(group, 16)));
+    }
+    return groups;
+  };
+  const left = parseGroups(halves[0]);
+  if (left === null) return null;
+  let groups: bigint[];
+  if (halves.length === 1) {
+    groups = [...left, ...embedded];
+    if (groups.length !== 8) return null;
+  } else {
+    const right = parseGroups(halves[1]);
+    if (right === null) return null;
+    const missing = 8 - left.length - right.length - embedded.length;
+    if (missing < 1) return null;
+    groups = [...left, ...Array<bigint>(missing).fill(BigInt(0)), ...right, ...embedded];
+  }
+  return groups.reduce((accumulator, group) => (accumulator << BigInt(16)) | group, BigInt(0));
+}
+
+const BLOCKED_IPV4_RANGES: Array<[string, number]> = [
+  ['0.0.0.0', 8],          // "this host on this network" / unspecified source
+  ['10.0.0.0', 8],         // RFC 1918 private
+  ['100.64.0.0', 10],      // CGNAT shared address space
+  ['127.0.0.0', 8],        // loopback
+  ['169.254.0.0', 16],     // link-local (includes cloud metadata 169.254.169.254)
+  ['172.16.0.0', 12],      // RFC 1918 private
+  ['192.0.0.0', 24],       // IETF protocol assignments
+  ['192.0.2.0', 24],       // TEST-NET-1 documentation
+  ['192.88.99.0', 24],     // deprecated 6to4 relay anycast
+  ['192.168.0.0', 16],     // RFC 1918 private
+  ['198.18.0.0', 15],      // benchmarking
+  ['198.51.100.0', 24],    // TEST-NET-2 documentation
+  ['203.0.113.0', 24],     // TEST-NET-3 documentation
+  ['224.0.0.0', 4],        // multicast
+  ['240.0.0.0', 4],        // reserved (includes limited broadcast)
+];
+
+function isPublicIpv4(value: number): boolean {
+  for (const [network, prefix] of BLOCKED_IPV4_RANGES) {
+    const base = ipv4ToInt(network);
+    if (base === null) continue;
+    const shift = 32 - prefix;
+    if ((value >>> shift) === (base >>> shift)) return false;
+  }
+  return true;
+}
+
+function isPublicIpv6(value: bigint): boolean {
+  // IPv4-mapped (::ffff:a.b.c.d) and NAT64 well-known (64:ff9b::/96) judge by
+  // the embedded IPv4 address.
+  if ((value >> BigInt(32)) === BigInt('0xffff')) return isPublicIpv4(Number(value & BigInt('0xffffffff')));
+  if ((value >> BigInt(96)) === BigInt('0x64ff9b')) return isPublicIpv4(Number(value & BigInt('0xffffffff')));
+  if (value <= BigInt(1)) return false;                                  // unspecified / loopback
+  if ((value >> BigInt(121)) === BigInt('0x7e')) return false;                    // fc00::/7 unique-local
+  if ((value >> BigInt(118)) === BigInt('0x3fa')) return false;                   // fe80::/10 link-local
+  if ((value >> BigInt(120)) === BigInt('0xff')) return false;                    // ff00::/8 multicast
+  if ((value >> BigInt(96)) === BigInt('0x20010db8')) return false;               // 2001:db8::/32 documentation
+  if ((value >> BigInt(80)) === BigInt('0x200100020000')) return false;           // 2001:2::/48 benchmarking
+  if ((value >> BigInt(96)) === BigInt('0x100') && ((value >> BigInt(64)) & BigInt('0xffffffff')) === BigInt(0)) return false; // 100::/64 discard
+  // Only the global unicast range 2000::/3 is reachable on the public Internet.
+  return (value >> BigInt(125)) === BigInt(1);
+}
+
+/** True only for a globally routable public IP literal (never private/reserved). */
+export function isPublicIpAddress(address: string): boolean {
+  const clean = address.trim().toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
+  if (!clean || clean.includes('%')) return false;
+  if (isIP(clean) === 4) {
+    const value = ipv4ToInt(clean);
+    return value !== null && isPublicIpv4(value);
+  }
+  if (isIP(clean) === 6) {
+    const value = parseIpv6(clean);
+    return value !== null && isPublicIpv6(value);
+  }
+  return false;
+}
+
+const BLOCKED_HOSTNAME_SUFFIXES = ['.localhost', '.local', '.internal', '.home', '.lan', '.intranet', '.corp', '.private'];
+
+/**
+ * Validate a supplier URL before any request: HTTPS only, no embedded
+ * credentials, and the host must be (or resolve to) a public address. Custom
+ * and regional supplier URLs are merchant-configurable, so IP literals —
+ * in canonical or URL-normalized obfuscated form (decimal/octal/hex IPv4,
+ * IPv4-mapped IPv6) — plus loopback/private/link-local hostnames are rejected
+ * here. Paced redirects are also refused by the fetch runtime below.
+ */
+export function validatePublicSupplierUrl(rawUrl: string, providerCode?: string | null): URL {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw unsafeSupplierUrl(providerCode);
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) throw unsafeSupplierUrl(providerCode);
+  const hostname = url.hostname.toLowerCase().replace(/^\[/, '').replace(/\]$/, '').replace(/\.$/, '');
+  if (!hostname || hostname.includes('%')) throw unsafeSupplierUrl(providerCode);
+  if (isIP(hostname)) {
+    if (!isPublicIpAddress(hostname)) throw unsafeSupplierUrl(providerCode);
+    return url;
+  }
+  if (hostname === 'localhost' || hostname.startsWith('.') || hostname.includes('..')) {
+    throw unsafeSupplierUrl(providerCode);
+  }
+  // Single-label and home/enterprise names can only resolve inside a private
+  // network (search domains, mDNS, split-horizon DNS); a public supplier API
+  // is always a fully-qualified public hostname.
+  if (!hostname.includes('.')) throw unsafeSupplierUrl(providerCode);
+  if (BLOCKED_HOSTNAME_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) {
+    throw unsafeSupplierUrl(providerCode);
+  }
+  return url;
+}
+
+/** Reject hostnames that currently resolve to any non-public address (DNS-rebinding guard). */
+async function assertHostnameResolvesToPublicAddress(rawHostname: string, providerCode?: string | null): Promise<void> {
+  const hostname = rawHostname.toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
+  if (isIP(hostname)) return;
+  let records: Array<{ address: string }> = [];
+  try {
+    records = await lookup(hostname, { all: true, verbatim: true });
+  } catch {
+    throw new SupplierApiError('Supplier hostname could not be resolved.', {
+      status: 0,
+      retryable: true,
+      safeMessage: 'The supplier hostname could not be resolved.',
+      providerCode: providerCode ?? null,
+    });
+  }
+  if (!records.length) {
+    throw new SupplierApiError('Supplier hostname could not be resolved.', {
+      status: 0,
+      retryable: true,
+      safeMessage: 'The supplier hostname could not be resolved.',
+      providerCode: providerCode ?? null,
+    });
+  }
+  for (const record of records) {
+    if (!isPublicIpAddress(record.address)) throw unsafeSupplierUrl(providerCode);
+  }
+}
+
 function buildUrl(options: SupplierHttpRequestOptions): string {
   const base = options.baseUrl.replace(/\/+$/, '');
   const path = options.path.startsWith('/') ? options.path : `/${options.path}`;
@@ -101,10 +289,10 @@ function parseJsonSafe(text: string): unknown {
  * retry only for idempotent calls, safe error messages and no secret logging.
  */
 export async function requestSupplierApi<T = unknown>(options: SupplierHttpRequestOptions): Promise<SupplierHttpResponse<T>> {
-  if (!/^https:\/\//i.test(options.baseUrl)) {
-    throw new SupplierApiError('Supplier base URL must be HTTPS.', { status: 0, safeMessage: 'The supplier connection is not configured with a secure URL.' });
-  }
-  const url = buildUrl(options);
+  // Validate the fully-built URL (not just the base): an attacker-controlled
+  // endpoint path must never be able to steer the request to another host.
+  const url = validatePublicSupplierUrl(buildUrl(options), options.providerCode).toString();
+  await assertHostnameResolvesToPublicAddress(new URL(url).hostname, options.providerCode);
   const safeMethod = options.method.toUpperCase() as SupplierHttpMethod;
   const idempotent = safeMethod === 'GET' || safeMethod === 'HEAD' || Boolean(options.idempotencyKey);
   const attempts = Math.max(1, Math.min(options.maxAttempts ?? (idempotent ? 3 : 1), 6));

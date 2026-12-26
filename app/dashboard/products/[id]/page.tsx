@@ -14,6 +14,7 @@ import {
   setProductStatusAction,
   setProductVariantStatusAction,
 } from '../../commerce-actions';
+import { saveSupplierMappingAction, deleteSupplierMappingAction } from '../../supplier-actions';
 import { ProductImageUploader } from '../ProductImageUploader';
 import { formatBytes, formatMoney, isUuid, MANUAL_INVENTORY_REASONS, stockStateFor, stockStateLabel } from '@/lib/commerce/format';
 
@@ -69,7 +70,7 @@ export default async function ProductDetailPage({
   if (!isUuid(id)) notFound();
   const canManage = merchant.role === 'owner' || merchant.role === 'admin';
 
-  const [productResult, storesResult, optionsResult, optionValuesResult, variantsResult, variantLinksResult, imagesResult] =
+  const [productResult, storesResult, optionsResult, optionValuesResult, variantsResult, variantLinksResult, imagesResult, supplierMappingsResult, supplierVariantsResult] =
     await Promise.all([
       merchant.client
         .from('merchant_products')
@@ -83,9 +84,11 @@ export default async function ProductDetailPage({
       merchant.client.from('product_variants').select('id,title,sku,price_minor,compare_at_price_minor,currency,stock_quantity,low_stock_threshold,allow_backorder,is_default,status').eq('product_id', id).order('position', { ascending: true }).order('created_at', { ascending: true }),
       merchant.client.from('product_variant_option_values').select('variant_id, option_id, option_value_id').eq('product_id', id),
       merchant.client.from('product_images').select('id,mime_type,file_size_bytes,alt_text,sort_order,is_primary').eq('product_id', id).order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
+      merchant.client.from('supplier_product_mappings').select('supplier_variant_id,auto_sync_inventory,auto_submit_orders,price_rule').eq('organization_id', merchant.organizationId).eq('merchant_product_id', id),
+      merchant.client.from('supplier_variants').select('id,external_variant_id,name,sku,cost_minor,currency,inventory_quantity,availability').eq('organization_id', merchant.organizationId).limit(200),
     ]);
 
-  if (productResult.error || storesResult.error) throw new Error('Unable to load product.');
+  if (productResult.error || storesResult.error || supplierMappingsResult.error || supplierVariantsResult.error) throw new Error('Unable to load product.');
   const product = productResult.data as Product | null;
   if (!product) notFound();
 
@@ -96,6 +99,10 @@ export default async function ProductDetailPage({
   const variants = (variantsResult.data ?? []) as VariantRow[];
   const variantLinks = (variantLinksResult.data ?? []) as VariantOptionRow[];
   const images = (imagesResult.data ?? []) as ImageRow[];
+  const supplierMappings = (supplierMappingsResult.data ?? []) as Array<{ supplier_variant_id: string; auto_sync_inventory: boolean; auto_submit_orders: boolean; price_rule: Record<string, unknown> }>;
+  const supplierVariants = (supplierVariantsResult.data ?? []) as Array<{ id: string; external_variant_id: string; name: string; sku: string | null; cost_minor: number | null; currency: string | null; inventory_quantity: number | null; availability: string }>;
+  const supplierVariantById = new Map(supplierVariants.map((variant) => [variant.id, variant]));
+  const mappedVariantIds = new Set(supplierMappings.map((mapping) => mapping.supplier_variant_id));
 
   const valuesByOption = new Map<string, OptionValueRow[]>();
   const valueLabelMap = new Map<string, string>();
@@ -529,6 +536,59 @@ export default async function ProductDetailPage({
             </form>
           </div>
         )}
+      </section>
+
+      <section className="surface-card commerce-panel" style={{ marginTop: 16 }}>
+        <div className="surface-heading"><div><span className="eyebrow-label">SUPPLIER MAPPINGS</span><h2>Link to supplier variants</h2></div><span className="quiet-badge">{supplierMappings.length} MAPPED</span></div>
+        {supplierMappings.length > 0 && (
+          <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>SUPPLIER VARIANT</th><th>COST</th><th>STOCK</th><th>AUTOMATION</th><th></th></tr></thead><tbody>
+            {supplierMappings.map((mapping) => {
+              const variant = supplierVariantById.get(mapping.supplier_variant_id);
+              return (
+                <tr key={mapping.supplier_variant_id}>
+                  <td><strong>{variant?.name ?? mapping.supplier_variant_id.slice(0, 8)}</strong><small>{variant?.external_variant_id}</small></td>
+                  <td>{formatMoney(variant?.cost_minor ?? null, variant?.currency ?? 'USD')}</td>
+                  <td>{variant?.inventory_quantity ?? '—'}</td>
+                  <td>{mapping.auto_sync_inventory ? 'Inventory sync' : 'Manual'}{mapping.auto_submit_orders ? ' · Auto-submit' : ''}</td>
+                  <td>
+                    {canManage && (
+                      <form action={deleteSupplierMappingAction}>
+                        <input type="hidden" name="merchant_product_id" value={product.id} />
+                        <input type="hidden" name="supplier_variant_id" value={mapping.supplier_variant_id} />
+                        <button className="button-outline-danger" type="submit">Remove</button>
+                      </form>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody></table></div>
+        )}
+        {canManage && (
+          <form action={saveSupplierMappingAction} className="field-grid" style={{ marginTop: 14 }}>
+            <input type="hidden" name="merchant_product_id" value={product.id} />
+            <label>Supplier variant
+              <select name="supplier_variant_id" required>
+                <option value="">Select a supplier variant…</option>
+                {supplierVariants.filter((variant) => !mappedVariantIds.has(variant.id)).map((variant) => (
+                  <option value={variant.id} key={variant.id}>{variant.name} · {variant.external_variant_id}</option>
+                ))}
+              </select>
+            </label>
+            <label>Pricing
+              <select name="price_mode" defaultValue="multiplier">
+                <option value="multiplier">Multiplier on supplier cost</option>
+                <option value="markup_minor">Fixed markup in minor units</option>
+              </select>
+            </label>
+            <label>Multiplier<input name="price_multiplier" type="number" min="0" step="0.01" defaultValue="1.4" /></label>
+            <label>Markup (minor)<input name="price_markup" type="number" min="0" step="1" defaultValue="0" /></label>
+            <label className="commerce-checkbox-label"><input type="checkbox" name="auto_sync_inventory" value="true" /><span>Auto-sync inventory for this mapping</span></label>
+            <label className="commerce-checkbox-label"><input type="checkbox" name="auto_submit_orders" value="true" /><span>Auto-submit paid orders (off by default)</span></label>
+            <div className="field-wide"><button className="button-primary" type="submit">Save mapping</button></div>
+          </form>
+        )}
+        {supplierVariants.length === 0 && <p className="phase4-note">No supplier variants imported yet. Import a catalog from the supplier network.</p>}
       </section>
     </DashboardShell>
   );

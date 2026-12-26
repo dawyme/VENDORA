@@ -387,7 +387,7 @@ test('two open checkouts compete for a one-use promotion code', { timeout: 18000
   assert.equal((await applyPromotion(db, second.token, 'RACE1')).promotion_applied, true);
 });
 
-test('late payment on an expired checkout cannot reclaim a released promotion slot', { timeout: 180000 }, async (t) => {
+test('late payment on an expired checkout is ledgered and flagged without reclaiming a released promotion slot', { timeout: 180000 }, async (t) => {
   const { db } = await createDb(); t.after(() => db.close());
   await rpc(db, 'authenticated', ownerA, `select public.save_payment_provider_config($1::uuid,$2,$3,$4::bool,$5,$6::text[])`, [orgA, 'sandbox', 'test', true, 'Sandbox simulator', ['USD']]);
   await createPromotion(db, 'LATE1');
@@ -404,20 +404,100 @@ test('late payment on an expired checkout cannot reclaim a released promotion sl
   const payload = {
     id: 'evt_late_expired_checkout', type: 'sandbox.payment.succeeded',
     data: { object: {
-      id: 'cs_late_checkout', amount_total: 10500, currency: 'usd',
+      id: 'cs_late_checkout', amount_total: payment.amount_minor, currency: 'usd',
       metadata: { payment_session_id: payment.payment_session_id },
     } },
   };
   const raw = JSON.stringify(payload);
   const result = await rpc(db, 'service_role', null, `select public.process_payment_webhook($1,$2,$3,$4::jsonb,$5,$6) as data`, ['sandbox', payload.id, payload.type, raw, sha256(raw), true]);
-  assert.equal(result.processed, false);
-  assert.equal(result.ignored, true);
+  assert.equal(result.processed, true);
+  assert.equal(result.review_required, true);
   assert.equal(result.reason, 'checkout_not_active');
-  assert.equal((await db.query(`select payment_status from public.orders where id=$1`, [expired.orderId])).rows[0].payment_status, 'unpaid');
-  assert.equal((await db.query(`select status from public.payment_sessions where id=$1`, [payment.payment_session_id])).rows[0].status, 'pending');
-  assert.equal((await db.query(`select count(*)::int as count from public.payment_transactions where order_id=$1`, [expired.orderId])).rows[0].count, 0);
-  assert.equal((await db.query(`select outcome from public.payment_webhook_deliveries where provider_event_id=$1`, [payload.id])).rows[0].outcome, 'ignored');
+  assert.equal(result.payment_status, 'pending_verification');
+  const order = (await db.query(`select status,payment_status,payment_verified_at from public.orders where id=$1`, [expired.orderId])).rows[0];
+  assert.equal(order.status, 'pending');
+  assert.equal(order.payment_status, 'pending_verification');
+  assert.equal(order.payment_verified_at, null);
+  assert.equal((await db.query(`select status from public.payment_sessions where id=$1`, [payment.payment_session_id])).rows[0].status, 'succeeded');
+  const transaction = (await db.query(`select status,amount_minor from public.payment_transactions where order_id=$1 and transaction_type='payment'`, [expired.orderId])).rows[0];
+  assert.equal(transaction.status, 'succeeded');
+  assert.equal(transaction.amount_minor, payment.amount_minor);
+  const flag = (await db.query(`select organization_id,order_id,payment_session_id,payment_transaction_id,reason,status from public.payment_review_flags where order_id=$1`, [expired.orderId])).rows[0];
+  assert.equal(flag.organization_id, orgA);
+  assert.equal(flag.order_id, expired.orderId);
+  assert.equal(flag.payment_session_id, payment.payment_session_id);
+  assert.equal(flag.payment_transaction_id, result.payment_transaction_id);
+  assert.equal(flag.reason, 'checkout_not_active');
+  assert.equal(flag.status, 'pending');
+  assert.equal((await db.query(`select processing_status,error_code from public.payment_webhook_events where provider_event_id=$1`, [payload.id])).rows[0].processing_status, 'processed');
+  assert.equal((await db.query(`select error_code from public.payment_webhook_events where provider_event_id=$1`, [payload.id])).rows[0].error_code, 'payment_review_required');
+  assert.equal((await db.query(`select outcome from public.payment_webhook_deliveries where provider_event_id=$1 and outcome='processed'`, [payload.id])).rows[0].outcome, 'processed');
   assert.equal(await countedRedemption(db, expired.orderId), false);
 
+  // Replaying the same provider event cannot duplicate the ledger or flag.
+  const duplicate = await rpc(db, 'service_role', null, `select public.process_payment_webhook($1,$2,$3,$4::jsonb,$5,$6) as data`, ['sandbox', payload.id, payload.type, raw, sha256(raw), true]);
+  assert.equal(duplicate.duplicate, true);
+  assert.equal((await db.query(`select count(*)::int as count from public.payment_transactions where order_id=$1 and transaction_type='payment'`, [expired.orderId])).rows[0].count, 1);
+  assert.equal((await db.query(`select count(*)::int as count from public.payment_review_flags where order_id=$1`, [expired.orderId])).rows[0].count, 1);
+
+  // A late failure notification cannot overwrite the verified success.
+  const failurePayload = {
+    id: 'evt_late_failure_after_success', type: 'sandbox.payment.failed',
+    data: { object: { id: 'cs_late_checkout', metadata: { payment_session_id: payment.payment_session_id } } },
+  };
+  const failureRaw = JSON.stringify(failurePayload);
+  const failureResult = await rpc(db, 'service_role', null, `select public.process_payment_webhook($1,$2,$3,$4::jsonb,$5,$6) as data`, ['sandbox', failurePayload.id, failurePayload.type, failureRaw, sha256(failureRaw), true]);
+  assert.equal(failureResult.duplicate, true);
+  assert.equal((await db.query(`select status from public.payment_sessions where id=$1`, [payment.payment_session_id])).rows[0].status, 'succeeded');
+  assert.equal((await db.query(`select payment_status from public.orders where id=$1`, [expired.orderId])).rows[0].payment_status, 'pending_verification');
+
+  // The flag is tenant-scoped, and the captured late payment is refundable.
+  const merchantFlags = await asUser(db, 'authenticated', ownerA, () => db.query(`select id from public.payment_review_flags where organization_id=$1`, [orgA]));
+  assert.equal(merchantFlags.rows.length, 1);
+  const otherTenantFlags = await asUser(db, 'authenticated', ownerB, () => db.query(`select id from public.payment_review_flags where organization_id=$1`, [orgA]));
+  assert.equal(otherTenantFlags.rows.length, 0);
+  const refund = await rpc(db, 'authenticated', ownerA, `select public.create_refund($1,$2,$3,$4,$5) as data`, [orgA, expired.orderId, payment.amount_minor, 'Late payment review', 'late-refund-review-key']);
+  assert.equal(refund.status, 'pending');
+
   assert.equal((await applyPromotion(db, waiting.token, 'LATE1')).promotion_applied, true);
+
+  // An unmatched verified success is retained for platform review, not ignored.
+  const unmatchedPayload = {
+    id: 'evt_unmatched_verified_success', type: 'sandbox.payment.succeeded',
+    data: { object: { id: 'cs_not_in_vendora', amount_total: 100, currency: 'usd' } },
+  };
+  const unmatchedRaw = JSON.stringify(unmatchedPayload);
+  const unmatchedResult = await rpc(db, 'service_role', null, `select public.process_payment_webhook($1,$2,$3,$4::jsonb,$5,$6) as data`, ['sandbox', unmatchedPayload.id, unmatchedPayload.type, unmatchedRaw, sha256(unmatchedRaw), true]);
+  assert.equal(unmatchedResult.failed, true);
+  assert.equal(unmatchedResult.review_required, true);
+  const unmatchedFlag = (await db.query(`select organization_id,reason from public.payment_review_flags where provider_event_id=$1`, [unmatchedPayload.id])).rows[0];
+  assert.equal(unmatchedFlag.organization_id, null);
+  assert.equal(unmatchedFlag.reason, 'payment_session_not_found');
+});
+
+test('expired checkout replay requires a new checkout and does not reclaim promotion capacity', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  await rpc(db, 'authenticated', ownerA, `select public.save_payment_provider_config($1::uuid,$2,$3,$4::bool,$5,$6::text[])`, [orgA, 'sandbox', 'test', true, 'Sandbox simulator', ['USD']]);
+  await createPromotion(db, 'REPLAY1');
+  const args = [
+    'workflow-shop', JSON.stringify([{ variant_id: variantA, quantity: 1 }]), 'replay@example.test', 'Replay Buyer',
+    JSON.stringify(address), 'standard', 'sandbox', 'expired-replay-checkout-key',
+  ];
+  const replayRpc = () => rpc(db, 'anon', null, `select public.create_checkout_session($1,$2::jsonb,$3,$4,$5::jsonb,$6,$7,$8) as data`, args);
+  const created = await replayRpc();
+  assert.equal(created.replayed, false);
+  assert.equal((await applyPromotion(db, created.checkout_token, 'REPLAY1')).promotion_applied, true);
+  const waiting = await makeCheckout(db, 'waiting-replay@example.test');
+  await assert.rejects(applyPromotion(db, waiting.token, 'REPLAY1'), /usage limit/);
+  await db.query(`update public.checkout_sessions set expires_at=now()-interval '1 minute' where id=$1`, [created.checkout_session_id]);
+  const expired = (await db.query(`select public_token_hash,expires_at,status from public.checkout_sessions where id=$1`, [created.checkout_session_id])).rows[0];
+  assert.equal((await applyPromotion(db, waiting.token, 'REPLAY1')).promotion_applied, true);
+
+  await assert.rejects(replayRpc(), /Expired checkout cannot be replayed|start a new checkout/);
+  const after = (await db.query(`select public_token_hash,expires_at,status from public.checkout_sessions where id=$1`, [created.checkout_session_id])).rows[0];
+  assert.equal(after.public_token_hash, expired.public_token_hash);
+  assert.equal(after.status, expired.status);
+  assert.equal((await db.query(`select expires_at<=now() as expired from public.checkout_sessions where id=$1`, [created.checkout_session_id])).rows[0].expired, true);
+  assert.equal(await countedRedemption(db, created.order_id), false);
+  assert.equal(await countedRedemption(db, waiting.orderId), true);
 });

@@ -72,6 +72,10 @@ type RefundRow = {
   id: string; amount_minor: number; currency: string; status: string;
   reason: string; provider_refund_id: string | null; created_at: string;
 };
+type PaymentReviewFlag = {
+  id: string; reason: string; status: string; amount_minor: number | null;
+  currency: string | null; payment_transaction_id: string | null; created_at: string;
+};
 type FulfilmentRow = {
   id: string; shipment_number: number; status: string; carrier: string | null;
   tracking_number: string | null; created_at: string;
@@ -91,7 +95,7 @@ export default async function OrderDetailPage({
   if (!isUuid(id)) notFound();
   const canManage = merchant.role === 'owner' || merchant.role === 'admin';
 
-  const [orderResult, itemsResult, historyResult, snapshotResult, sessionsResult, transactionsResult, refundsResult, shipmentsResult, addressResult] = await Promise.all([
+  const [orderResult, itemsResult, historyResult, snapshotResult, sessionsResult, transactionsResult, refundsResult, reviewFlagsResult, shipmentsResult, addressResult] = await Promise.all([
     merchant.client
       .from('orders')
       .select('id,organization_id,store_id,order_number,status,payment_status,payment_provider,inventory_reserved,currency,subtotal_minor,tax_minor,shipping_minor,discount_minor,total_minor,item_count,idempotency_key,confirmed_at,fulfilled_at,cancelled_at,created_at,updated_at')
@@ -120,6 +124,7 @@ export default async function OrderDetailPage({
     merchant.client.from('payment_sessions').select('id,provider_code,mode,status,amount_minor,currency,provider_session_id,created_at').eq('order_id', id).order('created_at', { ascending: false }),
     merchant.client.from('payment_transactions').select('id,transaction_type,status,amount_minor,currency,provider_reference,created_at').eq('order_id', id).order('created_at', { ascending: true }),
     merchant.client.from('refunds').select('id,amount_minor,currency,status,reason,provider_refund_id,created_at').eq('order_id', id).order('created_at', { ascending: false }),
+    merchant.client.from('payment_review_flags').select('id,reason,status,amount_minor,currency,payment_transaction_id,created_at').eq('order_id', id).order('created_at', { ascending: false }),
     merchant.client.from('fulfilments').select('id,shipment_number,status,carrier,tracking_number,created_at').eq('order_id', id).order('shipment_number', { ascending: true }),
     canManage
       ? merchant.client.from('order_shipping_addresses').select('full_name,address,shipping_method_code').eq('order_id', id).maybeSingle()
@@ -127,7 +132,7 @@ export default async function OrderDetailPage({
   ]);
 
   if (orderResult.error || itemsResult.error || historyResult.error || snapshotResult.error
-    || sessionsResult.error || transactionsResult.error || refundsResult.error || shipmentsResult.error || addressResult.error) {
+    || sessionsResult.error || transactionsResult.error || refundsResult.error || reviewFlagsResult.error || shipmentsResult.error || addressResult.error) {
     throw new Error('Unable to load order.');
   }
   const order = orderResult.data as OrderRecord | null;
@@ -139,6 +144,8 @@ export default async function OrderDetailPage({
   const sessions = (sessionsResult.data ?? []) as PaymentSessionRow[];
   const transactions = (transactionsResult.data ?? []) as TransactionRow[];
   const refunds = (refundsResult.data ?? []) as RefundRow[];
+  const reviewFlags = (reviewFlagsResult.data ?? []) as PaymentReviewFlag[];
+  const hasPendingReview = reviewFlags.some((flag) => flag.status === 'pending');
   const shipments = (shipmentsResult.data ?? []) as FulfilmentRow[];
   const shippingAddress = addressResult.data as ShippingAddressRow | null;
   const [shipmentItemsResult, shippingMethodsResult] = await Promise.all([
@@ -196,11 +203,19 @@ export default async function OrderDetailPage({
         </div>
       </section>
 
-      {!isPaid && <div className="domain-honesty-banner">
+      {!isPaid && reviewFlags.length === 0 && <div className="domain-honesty-banner">
         <span>◈</span>
         <div>
           <strong>No verified payment has been recorded for this order.</strong>
           <p>Customer checkout, provider payment sessions, verified webhooks, refunds and fulfilment are available in Phase 4. A browser redirect alone never marks an order paid.</p>
+        </div>
+      </div>}
+      {hasPendingReview && !isPaid && <div className="domain-honesty-banner">
+        <span>!</span>
+        <div>
+          <strong>Verified payment recorded; merchant review required.</strong>
+          <p>The successful provider payment is in the immutable ledger, but this inactive checkout was not automatically confirmed. Review the payment or open the refund workflow.</p>
+          <Link className="text-action" href="/dashboard/refunds">Review or refund ↗</Link>
         </div>
       </div>}
       {isPaid && <div className="status-toast success-toast" role="status"><span>✓</span>Payment was confirmed by a verified provider webhook. Financial ledger entries below are immutable.</div>}
@@ -325,6 +340,13 @@ export default async function OrderDetailPage({
               <div><small>Provider</small><strong>{order.payment_provider === 'none' ? 'Not configured' : order.payment_provider}</strong></div>
               <div><small>Verified at</small><strong>{order.confirmed_at && isPaid ? new Date(order.confirmed_at).toLocaleString() : '—'}</strong></div>
             </div>
+            {reviewFlags.length > 0 && <div className="commerce-kv" style={{ marginTop: 12 }}>
+              {reviewFlags.map((flag) => <div key={flag.id}>
+                <small>Payment review · {flag.reason.replaceAll('_', ' ')}</small>
+                <strong>{flag.status.replaceAll('_', ' ')} · {formatMoney(flag.amount_minor, flag.currency ?? 'USD')}</strong>
+                <span>{new Date(flag.created_at).toLocaleString()}</span>
+              </div>)}
+            </div>}
             <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>TYPE</th><th>AMOUNT</th><th>STATUS</th><th>REFERENCE</th></tr></thead><tbody>
               {transactions.length === 0 && <tr><td colSpan={4} className="phase4-empty">No ledger entries yet.</td></tr>}
               {transactions.map((transaction) => <tr key={transaction.id}>

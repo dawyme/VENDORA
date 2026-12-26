@@ -161,25 +161,25 @@ $$;
 revoke all on function public.delete_promotion(uuid, uuid) from public, anon;
 grant execute on function public.delete_promotion(uuid, uuid) to authenticated;
 
--- Redemption rows are append-only audit history. They count toward promotion
--- usage only after a successful payment, and never for cancelled or expired
--- checkouts. This lets an abandoned unpaid checkout be retried without consuming
--- a promotion slot while preserving the record of the discount that was offered.
+-- Redemption rows are append-only audit history. A live checkout reserves a
+-- promotion slot even while its payment is pending; a verified paid redemption
+-- remains counted. Expiry releases an unpaid reservation; cancellation releases
+-- the checkout's reservation. The latest checkout is authoritative if a legacy
+-- order has multiple sessions.
 create function public.promotion_redemption_is_counted(p_order_id uuid)
 returns boolean language plpgsql stable security definer set search_path = '' as $$
-declare order_row public.orders%rowtype;
+declare order_row public.orders%rowtype; checkout_row public.checkout_sessions%rowtype;
 begin
   select * into order_row from public.orders where id = p_order_id;
-  if not found then return false; end if;
-  if order_row.status = 'cancelled' then return false; end if;
-  if order_row.payment_status not in ('paid', 'partially_refunded', 'refunded') then return false; end if;
-  if exists (
-    select 1 from public.checkout_sessions cs
-    where cs.order_id = order_row.id and cs.organization_id = order_row.organization_id
-      and (cs.status in ('expired', 'cancelled')
-        or (cs.status = 'created' and cs.expires_at <= now()))
-  ) then return false; end if;
-  return true;
+  if not found or order_row.status = 'cancelled' then return false; end if;
+  select * into checkout_row from public.checkout_sessions cs
+  where cs.order_id = order_row.id and cs.organization_id = order_row.organization_id
+  order by cs.created_at desc, cs.id desc limit 1;
+  if checkout_row.id is not null and checkout_row.status = 'cancelled' then return false; end if;
+  if order_row.payment_status in ('paid', 'partially_refunded', 'refunded') then return true; end if;
+  return checkout_row.id is not null
+    and checkout_row.status not in ('expired', 'cancelled')
+    and checkout_row.expires_at > now();
 end;
 $$;
 revoke all on function public.promotion_redemption_is_counted(uuid) from public, anon, authenticated, service_role;
@@ -254,9 +254,14 @@ begin
   if pr.usage_limit is not null and usage_count >= pr.usage_limit then raise exception 'This promotion has reached its usage limit'; end if;
   if pr.per_customer_limit is not null then
     select count(*) into customer_count from public.promotion_redemptions r
-    join public.checkout_sessions c on c.order_id = r.order_id
-    where r.promotion_id = pr.id and lower(c.buyer_email) = lower(cs.buyer_email)
-      and public.promotion_redemption_is_counted(r.order_id);
+    where r.promotion_id = pr.id
+      and public.promotion_redemption_is_counted(r.order_id)
+      and lower(coalesce(
+        (select s.email_snapshot from public.order_customer_snapshots s where s.order_id = r.order_id limit 1),
+        (select c.buyer_email from public.checkout_sessions c
+          where c.order_id = r.order_id order by c.created_at desc, c.id desc limit 1),
+        ''
+      )) = lower(cs.buyer_email);
     if customer_count >= pr.per_customer_limit then raise exception 'This promotion has reached its per-customer limit'; end if;
   end if;
 

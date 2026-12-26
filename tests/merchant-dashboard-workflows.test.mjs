@@ -78,7 +78,7 @@ async function rpc(db, role, userId, sql, params = []) {
   });
 }
 
-async function makeCheckout(db) {
+async function makeCheckout(db, email = 'buyer@example.test') {
   const orderId = id(sequence++); const checkoutId = id(sequence++);
   const orderNumber = `VND-${String(sequence).padStart(6, '0')}`;
   const token = randomBytes(32).toString('hex');
@@ -88,7 +88,7 @@ async function makeCheckout(db) {
   await db.query(`insert into public.order_items(organization_id,order_id,product_id,variant_id,product_name_snapshot,variant_title_snapshot,sku_snapshot,unit_price_minor,quantity,line_total_minor) values
     ($1,$2,$3,$4,'Linen Tote','Natural','A-TOTE-N',10000,1,10000)`, [orgA, orderId, productA, variantA]);
   await db.query(`insert into public.checkout_sessions(id,organization_id,store_id,order_id,public_token_hash,buyer_email,buyer_name,shipping_address_snapshot,shipping_method_code,shipping_amount_minor,currency,total_minor,status,provider_code,idempotency_key,request_fingerprint,expires_at,customer_country) values
-    ($1,$2,$3,$4,$5,'buyer@example.test','Jordan Buyer',$6::jsonb,'standard',500,'USD',10500,'created','sandbox',$7,$8,now()+interval '1 hour','TT')`, [checkoutId, orgA, storeA, orderId, sha256(token), JSON.stringify(address), `checkout-${orderId}`, fingerprint]);
+    ($1,$2,$3,$4,$5,$9,'Jordan Buyer',$6::jsonb,'standard',500,'USD',10500,'created','sandbox',$7,$8,now()+interval '1 hour','TT')`, [checkoutId, orgA, storeA, orderId, sha256(token), JSON.stringify(address), `checkout-${orderId}`, fingerprint, email]);
   return { orderId, checkoutId, token };
 }
 
@@ -97,6 +97,30 @@ function savePromotionParams(organization, store, code, kind = 'percentage') {
   return [null, organization, store, code, `${code} offer`, false, kind,
     kind === 'percentage' ? 1000 : null, kind === 'fixed' ? 500 : null, 'USD',
     new Date(now - 3600000).toISOString(), new Date(now + 3600000).toISOString(), null, null, 'active', '{}'];
+}
+
+async function createPromotion(db, code, usageLimit = 1, perCustomerLimit = null) {
+  const params = savePromotionParams(orgA, storeA, code);
+  params[12] = usageLimit;
+  params[13] = perCustomerLimit;
+  return rpc(db, 'authenticated', ownerA, `select public.save_promotion($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::bool,$7,$8::int,$9::bigint,$10,$11,$12,$13::int,$14::int,$15,$16::jsonb) as data`, params);
+}
+
+const applyPromotion = (db, token, code) => rpc(db, 'anon', null, `select public.apply_promotion_to_checkout($1,$2) as data`, [token, code]);
+
+async function countedRedemption(db, orderId) {
+  const rows = await rpc(db, 'authenticated', ownerA, `select public.merchant_list_promotion_redemptions($1) as data`, [orgA]);
+  return rows.find((row) => row.order_id === orderId)?.counted;
+}
+
+async function markCheckoutPaid(db, orderId) {
+  await db.query(`select set_config('request.jwt.claim.role','service_role',false), set_config('vendora.payment_webhook_verified','on',false)`);
+  try {
+    await db.query(`update public.orders set status='confirmed',payment_status='paid',payment_provider='sandbox',payment_verified_at=now() where id=$1`, [orderId]);
+    await db.query(`update public.checkout_sessions set status='paid' where order_id=$1`, [orderId]);
+  } finally {
+    await db.query(`select set_config('request.jwt.claim.role','',false), set_config('vendora.payment_webhook_verified','',false)`);
+  }
 }
 
 test('store content supports rules, navigation, public projections and tenant isolation', { timeout: 180000 }, async (t) => {
@@ -295,62 +319,105 @@ test('checkout normalizes legacy and lowercase countries at the database boundar
   await assert.rejects(checkout('invalid-code', 'ZZ'), /valid ISO-2 country/);
 });
 
-test('promotion usage ignores unpaid, expired and cancelled orders', { timeout: 180000 }, async (t) => {
+test('promotion limits count live and payment-in-progress checkouts', { timeout: 180000 }, async (t) => {
   const { db } = await createDb(); t.after(() => db.close());
-  const createPromotion = (code, usageLimit = 1, perCustomerLimit = null) => {
-    const params = savePromotionParams(orgA, storeA, code);
-    params[12] = usageLimit; // Abandoned checkouts must not consume a counted use.
-    params[13] = perCustomerLimit;
-    return rpc(db, 'authenticated', ownerA, `select public.save_promotion($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::bool,$7,$8::int,$9::bigint,$10,$11,$12,$13::int,$14::int,$15,$16::jsonb) as data`, params);
+  await createPromotion(db, 'LIVE1');
+  const first = await makeCheckout(db, 'first@example.test');
+  assert.equal((await applyPromotion(db, first.token, 'LIVE1')).promotion_applied, true);
+  assert.equal(await countedRedemption(db, first.orderId), true);
+
+  // A second open checkout cannot take the one-use slot.
+  const second = await makeCheckout(db, 'second@example.test');
+  await assert.rejects(applyPromotion(db, second.token, 'LIVE1'), /usage limit/);
+
+  // Starting payment does not release the reservation.
+  await db.query(`update public.checkout_sessions set status='payment_pending' where id=$1`, [first.checkoutId]);
+  await db.query(`update public.orders set payment_status='pending' where id=$1`, [first.orderId]);
+  const inProgressRetry = await makeCheckout(db, 'third@example.test');
+  await assert.rejects(applyPromotion(db, inProgressRetry.token, 'LIVE1'), /usage limit/);
+
+  // Expiry releases the unpaid reservation, allowing the waiting checkout.
+  await db.query(`update public.checkout_sessions set expires_at=now()-interval '1 minute' where id=$1`, [first.checkoutId]);
+  assert.equal(await countedRedemption(db, first.orderId), false);
+  assert.equal((await applyPromotion(db, second.token, 'LIVE1')).promotion_applied, true);
+
+  // Cancellation releases it too, while a verified paid redemption stays counted.
+  await db.query(`update public.checkout_sessions set status='cancelled' where id=$1`, [second.checkoutId]);
+  assert.equal(await countedRedemption(db, second.orderId), false);
+  assert.equal((await applyPromotion(db, inProgressRetry.token, 'LIVE1')).promotion_applied, true);
+  await markCheckoutPaid(db, inProgressRetry.orderId);
+  assert.equal(await countedRedemption(db, inProgressRetry.orderId), true);
+  const paidRetry = await makeCheckout(db, 'fourth@example.test');
+  await assert.rejects(applyPromotion(db, paidRetry.token, 'LIVE1'), /usage limit/);
+});
+
+test('per-customer promotion limits use the same live reservation lifecycle', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  await createPromotion(db, 'CUSTOMER1', null, 1);
+  const first = await makeCheckout(db, 'same@example.test');
+  assert.equal((await applyPromotion(db, first.token, 'CUSTOMER1')).promotion_applied, true);
+  const second = await makeCheckout(db, 'same@example.test');
+  await assert.rejects(applyPromotion(db, second.token, 'CUSTOMER1'), /per-customer limit/);
+
+  // A different customer is not blocked by this per-customer limit.
+  const otherCustomer = await makeCheckout(db, 'other@example.test');
+  assert.equal((await applyPromotion(db, otherCustomer.token, 'CUSTOMER1')).promotion_applied, true);
+
+  await db.query(`update public.checkout_sessions set expires_at=now()-interval '1 minute' where id=$1`, [first.checkoutId]);
+  assert.equal((await applyPromotion(db, second.token, 'CUSTOMER1')).promotion_applied, true);
+  const third = await makeCheckout(db, 'same@example.test');
+  await assert.rejects(applyPromotion(db, third.token, 'CUSTOMER1'), /per-customer limit/);
+  await db.query(`update public.checkout_sessions set status='cancelled' where id=$1`, [second.checkoutId]);
+  assert.equal((await applyPromotion(db, third.token, 'CUSTOMER1')).promotion_applied, true);
+});
+
+test('two open checkouts compete for a one-use promotion code', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  await createPromotion(db, 'RACE1');
+  const first = await makeCheckout(db, 'race-one@example.test');
+  const second = await makeCheckout(db, 'race-two@example.test');
+  assert.equal((await db.query(`select count(*)::int as count from public.checkout_sessions where id in ($1,$2) and status='created' and expires_at>now()`, [first.checkoutId, second.checkoutId])).rows[0].count, 2);
+
+  assert.equal((await applyPromotion(db, first.token, 'RACE1')).promotion_applied, true);
+  await assert.rejects(applyPromotion(db, second.token, 'RACE1'), /usage limit/);
+  assert.equal((await db.query(`select count(*)::int as count from public.promotion_redemptions where promotion_id=(select id from public.promotions where code='RACE1')`)).rows[0].count, 1);
+
+  // Once the winner expires, the other open checkout can use the released slot.
+  await db.query(`update public.checkout_sessions set expires_at=now()-interval '1 minute' where id=$1`, [first.checkoutId]);
+  assert.equal((await applyPromotion(db, second.token, 'RACE1')).promotion_applied, true);
+});
+
+test('late payment on an expired checkout cannot reclaim a released promotion slot', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  await rpc(db, 'authenticated', ownerA, `select public.save_payment_provider_config($1::uuid,$2,$3,$4::bool,$5,$6::text[])`, [orgA, 'sandbox', 'test', true, 'Sandbox simulator', ['USD']]);
+  await createPromotion(db, 'LATE1');
+  const expired = await makeCheckout(db, 'late@example.test');
+  assert.equal((await applyPromotion(db, expired.token, 'LATE1')).promotion_applied, true);
+  const payment = await rpc(db, 'anon', null, `select public.request_payment_session($1,$2) as data`, [expired.token, 'sandbox']);
+  await rpc(db, 'service_role', null, `select public.attach_payment_provider_session($1,$2,$3,$4)`, [payment.payment_session_id, 'cs_late_checkout', 'https://sandbox.test/late', 'pi_late_checkout']);
+  assert.equal(await countedRedemption(db, expired.orderId), true);
+  const waiting = await makeCheckout(db, 'waiting@example.test');
+  await assert.rejects(applyPromotion(db, waiting.token, 'LATE1'), /usage limit/);
+  await db.query(`update public.checkout_sessions set expires_at=now()-interval '1 minute' where id=$1`, [expired.checkoutId]);
+  assert.equal(await countedRedemption(db, expired.orderId), false);
+
+  const payload = {
+    id: 'evt_late_expired_checkout', type: 'sandbox.payment.succeeded',
+    data: { object: {
+      id: 'cs_late_checkout', amount_total: 10500, currency: 'usd',
+      metadata: { payment_session_id: payment.payment_session_id },
+    } },
   };
-  const apply = (token, code) => rpc(db, 'anon', null, `select public.apply_promotion_to_checkout($1,$2) as data`, [token, code]);
-  const counted = async (orderId) => {
-    const rows = await rpc(db, 'authenticated', ownerA, `select public.merchant_list_promotion_redemptions($1) as data`, [orgA]);
-    return rows.find((row) => row.order_id === orderId)?.counted;
-  };
-  const markPaid = async (orderId) => {
-    await db.query(`select set_config('request.jwt.claim.role','service_role',false), set_config('vendora.payment_webhook_verified','on',false)`);
-    await db.query(`update public.orders set status='confirmed',payment_status='paid',payment_provider='sandbox',payment_verified_at=now() where id=$1`, [orderId]);
-    await db.query(`update public.checkout_sessions set status='paid' where order_id=$1`, [orderId]);
-    await db.query(`select set_config('request.jwt.claim.role','',false), set_config('vendora.payment_webhook_verified','',false)`);
-  };
+  const raw = JSON.stringify(payload);
+  const result = await rpc(db, 'service_role', null, `select public.process_payment_webhook($1,$2,$3,$4::jsonb,$5,$6) as data`, ['sandbox', payload.id, payload.type, raw, sha256(raw), true]);
+  assert.equal(result.processed, false);
+  assert.equal(result.ignored, true);
+  assert.equal(result.reason, 'checkout_not_active');
+  assert.equal((await db.query(`select payment_status from public.orders where id=$1`, [expired.orderId])).rows[0].payment_status, 'unpaid');
+  assert.equal((await db.query(`select status from public.payment_sessions where id=$1`, [payment.payment_session_id])).rows[0].status, 'pending');
+  assert.equal((await db.query(`select count(*)::int as count from public.payment_transactions where order_id=$1`, [expired.orderId])).rows[0].count, 0);
+  assert.equal((await db.query(`select outcome from public.payment_webhook_deliveries where provider_event_id=$1`, [payload.id])).rows[0].outcome, 'ignored');
+  assert.equal(await countedRedemption(db, expired.orderId), false);
 
-  await createPromotion('UNPAID1');
-  const unpaid = await makeCheckout(db);
-  await apply(unpaid.token, 'UNPAID1');
-  assert.equal(await counted(unpaid.orderId), false);
-  const unpaidRetry = await makeCheckout(db);
-  assert.equal((await apply(unpaidRetry.token, 'UNPAID1')).promotion_applied, true);
-
-  await createPromotion('EXPIRED1');
-  const expired = await makeCheckout(db);
-  await apply(expired.token, 'EXPIRED1');
-  await db.query(`update public.checkout_sessions set expires_at=now()-interval '1 minute' where order_id=$1`, [expired.orderId]);
-  assert.equal(await counted(expired.orderId), false);
-  const expiredRetry = await makeCheckout(db);
-  assert.equal((await apply(expiredRetry.token, 'EXPIRED1')).promotion_applied, true);
-
-  await createPromotion('CANCELLED1');
-  const cancelled = await makeCheckout(db);
-  await apply(cancelled.token, 'CANCELLED1');
-  await rpc(db, 'authenticated', ownerA, `select public.transition_order_status($1::uuid,$2::uuid,'cancelled','test cancellation')`, [orgA, cancelled.orderId]);
-  assert.equal(await counted(cancelled.orderId), false);
-  const cancelledRetry = await makeCheckout(db);
-  assert.equal((await apply(cancelledRetry.token, 'CANCELLED1')).promotion_applied, true);
-
-  // A successful payment is the control: it counts and reaches the usage limit.
-  await markPaid(unpaidRetry.orderId);
-  assert.equal(await counted(unpaidRetry.orderId), true);
-  const overLimit = await makeCheckout(db);
-  await assert.rejects(apply(overLimit.token, 'UNPAID1'), /usage limit/);
-
-  // Per-customer limits use the same counted lifecycle, not redemption history.
-  await createPromotion('CUSTOMER1', null, 1);
-  const customerFirst = await makeCheckout(db);
-  await apply(customerFirst.token, 'CUSTOMER1');
-  const customerRetry = await makeCheckout(db);
-  assert.equal((await apply(customerRetry.token, 'CUSTOMER1')).promotion_applied, true);
-  await markPaid(customerRetry.orderId);
-  const customerOverLimit = await makeCheckout(db);
-  await assert.rejects(apply(customerOverLimit.token, 'CUSTOMER1'), /per-customer limit/);
+  assert.equal((await applyPromotion(db, waiting.token, 'LATE1')).promotion_applied, true);
 });

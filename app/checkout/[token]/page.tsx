@@ -5,6 +5,7 @@ import { formatMoney } from '@/lib/commerce/format';
 import { resolvePaymentAdapter } from '@/lib/payments/registry';
 import { getCatalogEntry } from '@/lib/payments/catalog';
 import { startPaymentAction } from '@/app/checkout/actions';
+import { applyCheckoutPromotionAction } from '@/app/dashboard/growth-actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,12 @@ type Session = {
   expires_at: string;
   is_expired: boolean;
   created_at: string;
+  discount_minor?: number;
+  subtotal_minor?: number;
+  tax_minor?: number;
+  shipping_minor?: number;
+  promotion_code?: string | null;
+  promotion_name?: string | null;
 };
 
 async function loadSession(token: string): Promise<Session | null> {
@@ -37,7 +44,7 @@ export default async function CheckoutPaymentPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ message?: string; cancelled?: string }>;
+  searchParams: Promise<{ message?: string; cancelled?: string; saved?: string }>;
 }) {
   const [{ token }, query] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f]{64}$/.test(token)) notFound();
@@ -64,11 +71,18 @@ export default async function CheckoutPaymentPage({
 
       {query.message && <div className="status-toast" role="status"><span>!</span>{query.message}</div>}
       {query.cancelled && <div className="status-toast" role="status"><span>!</span>Payment was cancelled. No charge was made and no order was marked paid.</div>}
+      {query.saved && <div className="status-toast success-toast" role="status"><span>✓</span>{query.saved}</div>}
 
+      {!paid && !expired && <section className="checkout-panel checkout-promotion-panel"><h2>Have a promotion code?</h2><p>Apply a code before starting payment. The order total is recalculated securely; an existing payment attempt cannot be discounted.</p><form action={applyCheckoutPromotionAction} className="phase4-inline-form"><input type="hidden" name="checkout_token" value={token} /><label>Promotion code<input name="promotion_code" maxLength={40} autoComplete="off" placeholder="WEEKEND10" /></label><button className="button-secondary" type="submit">Apply promotion</button></form></section>}
       <section className="checkout-panel">
         <h2>Payment session</h2>
         <dl className="checkout-kv">
           <div><dt>Store</dt><dd>{session.store_name}</dd></div>
+          {typeof session.subtotal_minor === 'number' && <div><dt>Subtotal</dt><dd>{formatMoney(session.subtotal_minor, session.currency)}</dd></div>}
+          {typeof session.shipping_minor === 'number' && <div><dt>Shipping</dt><dd>{formatMoney(session.shipping_minor, session.currency)}</dd></div>}
+          {typeof session.tax_minor === 'number' && <div><dt>Tax</dt><dd>{formatMoney(session.tax_minor, session.currency)}</dd></div>}
+          {typeof session.discount_minor === 'number' && session.discount_minor > 0 && <div><dt>Discount {session.promotion_code ? `· ${session.promotion_code}` : ''}</dt><dd>−{formatMoney(session.discount_minor, session.currency)}</dd></div>}
+          <div><dt>Total</dt><dd><strong>{formatMoney(session.total_minor, session.currency)}</strong></dd></div>
           <div><dt>Provider</dt><dd>{providerLabel}</dd></div>
           <div><dt>Session status</dt><dd>{session.status}</dd></div>
           <div><dt>Expires</dt><dd>{new Date(session.expires_at).toLocaleString()}</dd></div>

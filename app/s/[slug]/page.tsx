@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase/server';
 import type { PublicStore, StorefrontProduct } from '@/lib/stores/Storefront';
 import { StorefrontRenderer } from '@/lib/themes/StorefrontRenderer';
 import { isMissingRpc } from '@/lib/plan-availability.mjs';
+import { StoreAnalyticsTracker } from '@/lib/analytics/StoreAnalyticsTracker';
 
 async function loadStore(slug: string): Promise<PublicStore | null> {
   const client = await supabase({ readOnly: true });
@@ -39,5 +40,5 @@ export default async function PublishedStorePage({ params, searchParams }: { par
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const [store, products] = await Promise.all([loadStore(slug), loadPublishedProducts(slug, query.q ?? '')]);
   if (!store) notFound();
-  return <StorefrontRenderer store={store} products={products} imageBasePath="/api/storefront/images" />;
+  return <><StoreAnalyticsTracker storeSlug={store.slug} eventType="page_view" /><StorefrontRenderer store={store} products={products} imageBasePath="/api/storefront/images" /></>;
 }

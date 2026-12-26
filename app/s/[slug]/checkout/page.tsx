@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase/server';
 import { getCatalogEntry, isProviderCheckoutEligible } from '@/lib/payments/catalog';
 import {
   CheckoutForm,
+  type CheckoutPreferences,
   type CheckoutProduct,
   type CheckoutProvider,
   type CheckoutShippingMethod,
@@ -16,6 +17,7 @@ export const dynamic = 'force-dynamic';
 
 type Options = {
   store: { name: string; slug: string; theme_key: string; primary_color: string; accent_color: string };
+  preferences: CheckoutPreferences | null;
   catalog: CheckoutProduct[];
   shipping_methods: CheckoutShippingMethod[];
   providers: Array<{ code: string; mode: string; display_name: string }>;
@@ -24,9 +26,15 @@ type Options = {
 
 async function loadOptions(slug: string): Promise<Options | null> {
   const client = await supabase({ readOnly: true });
-  const { data, error } = await client.rpc('get_published_checkout_options', { p_store_slug: slug });
-  if (error || !data || typeof data !== 'object') return null;
-  return data as Options;
+  const [optionsResult, preferencesResult] = await Promise.all([
+    client.rpc('get_published_checkout_options', { p_store_slug: slug }),
+    client.rpc('get_published_checkout_preferences', { p_store_slug: slug }),
+  ]);
+  if (optionsResult.error || !optionsResult.data || typeof optionsResult.data !== 'object') return null;
+  return {
+    ...(optionsResult.data as Omit<Options, 'preferences'>),
+    preferences: preferencesResult.error || !preferencesResult.data ? null : preferencesResult.data as CheckoutPreferences,
+  };
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -90,6 +98,7 @@ export default async function StoreCheckoutPage({
           shippingMethods={options.shipping_methods ?? []}
           providers={providers}
           walletMethods={walletMethods}
+          preferences={options.preferences ?? { guest_checkout: true, require_phone: false, order_notes_enabled: true, default_tax_rate_bps: 0, terms_url: null }}
         />
       </main>
       <footer className="shop-footer">

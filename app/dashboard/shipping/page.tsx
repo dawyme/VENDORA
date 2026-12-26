@@ -5,6 +5,7 @@ import { requireMerchant } from '@/lib/merchant';
 import { DashboardShell } from '../DashboardShell';
 import { formatMoney } from '@/lib/commerce/format';
 import { saveShippingConfigurationAction, saveShippingMethodAction } from '../phase4-actions';
+import { ShippingZones, type ShippingZone, type ZoneMethod } from './ShippingZones';
 
 type Store = { id: string; name: string; slug: string; status: string };
 type ShippingConfig = {
@@ -33,16 +34,20 @@ export default async function ShippingPage({ searchParams }: { searchParams: Pro
   const [{ client, organizationId, organizationName, user, role }, query] = await Promise.all([requireMerchant(), searchParams]);
   const canManage = role === 'owner' || role === 'admin';
 
-  const [storesResult, configsResult, methodsResult] = await Promise.all([
+  const [storesResult, configsResult, methodsResult, zonesResult, zoneMethodsResult] = await Promise.all([
     client.from('stores').select('id,name,slug,status').order('created_at', { ascending: false }),
     client.from('shipping_configurations').select('id,store_id,origin_address,handling_days,default_currency,notes').eq('organization_id', organizationId),
     client.from('shipping_methods').select('id,store_id,code,name,description,rate_minor,currency,estimated_days_min,estimated_days_max,active,position').order('position', { ascending: true }).limit(100),
+    client.from('shipping_zones').select('id,store_id,name,countries,postal_rules,status,position').order('position'),
+    client.from('shipping_zone_methods').select('zone_id,method_id'),
   ]);
-  if (storesResult.error || configsResult.error || methodsResult.error) throw new Error('Unable to load shipping settings.');
+  if (storesResult.error || configsResult.error || methodsResult.error || zonesResult.error || zoneMethodsResult.error) throw new Error('Unable to load shipping settings.');
 
   const stores = (storesResult.data ?? []) as Store[];
   const configs = (configsResult.data ?? []) as ShippingConfig[];
   const methods = (methodsResult.data ?? []) as ShippingMethod[];
+  const zones = (zonesResult.data ?? []) as ShippingZone[];
+  const zoneMethods = (zoneMethodsResult.data ?? []) as ZoneMethod[];
   const defaultStoreId = stores[0]?.id ?? '';
   const config = configs.find((entry) => entry.store_id === defaultStoreId) ?? configs[0];
 
@@ -127,6 +132,7 @@ export default async function ShippingPage({ searchParams }: { searchParams: Pro
           </section>
         </div>
       )}
+      {stores.length > 0 && <ShippingZones stores={stores} methods={methods} zones={zones} assignments={zoneMethods} canManage={canManage} />}
     </DashboardShell>
   );
 }

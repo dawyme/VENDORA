@@ -29,6 +29,8 @@ export async function createCheckoutSessionAction(form: FormData) {
     itemsJson: String(form.get('items_json') ?? '[]'),
     buyerEmail: field(form, 'buyer_email'),
     buyerName: field(form, 'buyer_name'),
+    buyerPhone: field(form, 'buyer_phone'),
+    orderNotes: String(form.get('order_notes') ?? ''),
     shippingMethodCode: field(form, 'shipping_method_code'),
     providerCode: field(form, 'provider_code'),
     walletCode: field(form, 'wallet_code'),
@@ -56,7 +58,7 @@ export async function createCheckoutSessionAction(form: FormData) {
   }
 
   const client = await supabase();
-  const { data, error } = await client.rpc('create_checkout_session_with_wallet', {
+  const { data, error } = await client.rpc('create_checkout_session_with_business', {
     p_store_slug: parsed.data.storeSlug,
     p_items: parsed.data.items,
     p_buyer_email: parsed.data.buyerEmail,
@@ -68,6 +70,9 @@ export async function createCheckoutSessionAction(form: FormData) {
     p_wallet_code: parsed.data.walletCode,
     p_flow_type: parsed.data.flowType,
     p_customer_country: parsed.data.customerCountry,
+    p_promotion_code: field(form, 'promotion_code').toUpperCase(),
+    p_buyer_phone: parsed.data.buyerPhone,
+    p_order_notes: parsed.data.orderNotes,
   });
 
   if (error || !data || typeof data !== 'object' || typeof (data as { checkout_token?: unknown }).checkout_token !== 'string') {
@@ -75,6 +80,7 @@ export async function createCheckoutSessionAction(form: FormData) {
     redirect(`${returnPath}?message=${encodeURIComponent(message)}`);
   }
   const token = (data as { checkout_token: string }).checkout_token;
+  // Checkout-start analytics is recorded by the checkout-session insert trigger.
   redirect(`/checkout/${encodeURIComponent(token)}`);
 }
 
@@ -90,6 +96,13 @@ function safeCheckoutError(message: string | undefined): string {
     'Shipping method currency does not match the order currency',
     'All items in an order must use the same currency',
     'Idempotency key was already used for a different checkout payload',
+    'Guest checkout is disabled for this store',
+    'Sign in with the email address used for this order',
+    'A phone number is required for this store',
+    'Enter a valid phone number',
+    'Order notes are disabled for this store',
+    'Order notes must be 1000 characters or fewer',
+    'The selected shipping method is not available for this delivery address',
   ];
   for (const snippet of known) {
     if (message?.includes(snippet)) return `${snippet}.`;

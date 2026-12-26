@@ -13,6 +13,7 @@ import {
 import {
   escapeIlike,
   formatMoney,
+  parsePercentageToBasisPoints,
   parsePriceToMinor,
   sanitizeNextError,
   slugify,
@@ -128,6 +129,11 @@ test('commerce helpers validate magic bytes, reject SVG/HTML/oversize, and enfor
   assert.equal(isValidProductImagePath(`${id(10)}/${id(20)}/${id(30)}.svg`, id(10), id(20)), false);
 
   assert.deepEqual(parsePriceToMinor('45.50'), { ok: true, value: 4550 });
+  assert.deepEqual(parsePercentageToBasisPoints('10.5'), { ok: true, value: 1050 });
+  assert.deepEqual(parsePercentageToBasisPoints('0.01'), { ok: true, value: 1 });
+  assert.deepEqual(parsePercentageToBasisPoints('100'), { ok: true, value: 10000 });
+  assert.equal(parsePercentageToBasisPoints('10.555').ok, false);
+  assert.equal(parsePercentageToBasisPoints('100.01').ok, false);
   assert.deepEqual(parsePriceToMinor('', { allowEmpty: true }), { ok: true, value: null });
   assert.equal(parsePriceToMinor('-1.00').ok, false);
   assert.equal(formatMoney(4550, 'USD'), '$45.50');

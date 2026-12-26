@@ -7,6 +7,7 @@ import type { PublicStore, StorefrontProduct } from '@/lib/stores/Storefront';
 import { formatMoney } from '@/lib/commerce/format';
 import { AddToCart, type BuyableVariant } from './AddToCart';
 import { StorefrontRenderer } from '@/lib/themes/StorefrontRenderer';
+import { StoreAnalyticsTracker } from '@/lib/analytics/StoreAnalyticsTracker';
 
 const AVAILABILITY_LABEL = {
   in_stock: 'In stock',
@@ -123,12 +124,12 @@ export default async function PublicProductPage({ params }: { params: Promise<{ 
       </footer>
     </div>
   );
-  return <StorefrontRenderer
+  return <><StoreAnalyticsTracker storeSlug={store.slug} eventType="product_view" productSlug={product.slug} /><StorefrontRenderer
     store={store}
     products={[product]}
     page="product"
     product={product}
     imageBasePath="/api/storefront/images"
     legacyFallback={legacyFallback}
-  ><AddToCart storeSlug={store.slug} variants={variants} /></StorefrontRenderer>;
+  ><AddToCart storeSlug={store.slug} variants={variants} /></StorefrontRenderer></>;
 }

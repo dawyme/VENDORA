@@ -677,3 +677,46 @@ test('platform unmatched-payment RPC is admin-only and excludes matched reviews'
   await assert.rejects(list(ownerB), /Platform administrator access required/);
   await assert.rejects(list(staffA), /Platform administrator access required/);
 });
+
+test('captured pending-verification money blocks cancellation until refund completion', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  const review = await makeLatePaymentReview(db, 'captured-cancel-guard@example.test');
+  const cancel = () => rpc(db, 'authenticated', ownerA, `select public.transition_order_status($1,$2,'cancelled','Cancel captured order') as data`, [orgA, review.orderId]);
+  await assert.rejects(cancel(), /Refund the captured payment before cancelling/);
+  assert.equal((await db.query(`select status,payment_status from public.orders where id=$1`, [review.orderId])).rows[0].status, 'pending');
+
+  const refund = await rpc(db, 'authenticated', ownerA, `select public.create_refund($1,$2,$3,$4,$5) as data`, [orgA, review.orderId, review.payment.amount_minor, 'Complete captured refund', 'captured-cancel-refund-key']);
+  assert.equal(refund.status, 'pending');
+  // A pending provider refund is not a completed refund and does not unlock cancellation.
+  await assert.rejects(cancel(), /Refund the captured payment before cancelling/);
+  await confirmReviewRefund(db, refund.refund_id, review.payment.amount_minor, 're_captured_cancel_guard');
+  const cancelled = await cancel();
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal((await db.query(`select payment_status from public.orders where id=$1`, [review.orderId])).rows[0].payment_status, 'refunded');
+});
+
+test('migration 19 refunds legacy cancelled orders with captured unrefunded money', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb({ migrationsThrough: '20261225000018_payment_review_resolution.sql' }); t.after(() => db.close());
+  const generalReview = await makeLatePaymentReview(db, 'legacy-cancel-general@example.test');
+  const reviewRefund = await makeLatePaymentReview(db, 'legacy-cancel-review@example.test');
+
+  // Migration 18 allowed these legacy cancellations. Create both states before
+  // applying the new guard, just as an existing DEV database would have them.
+  for (const review of [generalReview, reviewRefund]) {
+    await rpc(db, 'authenticated', ownerA, `select public.transition_order_status($1,$2,'cancelled','Legacy cancellation') as data`, [orgA, review.orderId]);
+    assert.equal((await db.query(`select status from public.orders where id=$1`, [review.orderId])).rows[0].status, 'cancelled');
+  }
+  await db.exec(readFileSync('supabase/migrations/20261225000019_captured_payment_cancellation_guard.sql', 'utf8'));
+
+  const generalRefund = await rpc(db, 'authenticated', ownerA, `select public.create_refund($1,$2,$3,$4,$5) as data`, [orgA, generalReview.orderId, generalReview.payment.amount_minor, 'Refund legacy cancelled order', 'legacy-cancel-general-key']);
+  assert.equal(generalRefund.status, 'pending');
+  await confirmReviewRefund(db, generalRefund.refund_id, generalReview.payment.amount_minor, 're_legacy_cancel_general');
+  assert.deepEqual((await db.query(`select status,payment_status from public.orders where id=$1`, [generalReview.orderId])).rows[0], { status: 'cancelled', payment_status: 'refunded' });
+  await assert.rejects(rpc(db, 'authenticated', ownerA, `select public.create_refund($1,$2,$3,$4,$5) as data`, [orgA, generalReview.orderId, 1, 'Duplicate refund', 'legacy-cancel-duplicate-key']), /Cancelled orders cannot be refunded again/);
+
+  const linkedRefund = await rpc(db, 'authenticated', ownerA, `select public.refund_payment_review_flag($1,$2,$3,$4) as data`, [reviewRefund.flagId, reviewRefund.payment.amount_minor, 'Refund legacy review', 'legacy-cancel-review-key']);
+  assert.equal(linkedRefund.status, 'pending');
+  await confirmReviewRefund(db, linkedRefund.refund_id, reviewRefund.payment.amount_minor, 're_legacy_cancel_review');
+  assert.deepEqual((await db.query(`select status,payment_status from public.orders where id=$1`, [reviewRefund.orderId])).rows[0], { status: 'cancelled', payment_status: 'refunded' });
+  assert.equal((await db.query(`select status from public.payment_review_flags where id=$1`, [reviewRefund.flagId])).rows[0].status, 'resolved');
+});

@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { requireMerchant } from '@/lib/merchant';
 import { DashboardShell } from '../../DashboardShell';
 import { transitionOrderStatusAction } from '../../commerce-actions';
+import { submitSupplierOrderAction, syncSupplierOrderAction, cancelSupplierOrderAction } from '../../supplier-actions';
 import { formatMoney, isUuid, ORDER_TRANSITIONS, type OrderStatus } from '@/lib/commerce/format';
 import { FulfilmentComposer, type FulfilmentLine } from './FulfilmentComposer';
 
@@ -91,7 +92,7 @@ export default async function OrderDetailPage({
   if (!isUuid(id)) notFound();
   const canManage = merchant.role === 'owner' || merchant.role === 'admin';
 
-  const [orderResult, itemsResult, historyResult, snapshotResult, sessionsResult, transactionsResult, refundsResult, shipmentsResult, addressResult] = await Promise.all([
+  const [orderResult, itemsResult, historyResult, snapshotResult, sessionsResult, transactionsResult, refundsResult, shipmentsResult, addressResult, supplierConnectionsResult, supplierOrdersResult] = await Promise.all([
     merchant.client
       .from('orders')
       .select('id,organization_id,store_id,order_number,status,payment_status,payment_provider,inventory_reserved,currency,subtotal_minor,tax_minor,shipping_minor,discount_minor,total_minor,item_count,idempotency_key,confirmed_at,fulfilled_at,cancelled_at,created_at,updated_at')
@@ -124,10 +125,13 @@ export default async function OrderDetailPage({
     canManage
       ? merchant.client.from('order_shipping_addresses').select('full_name,address,shipping_method_code').eq('order_id', id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
+    merchant.client.from('supplier_connections').select('id,provider_key,display_name,status,enabled,automatic_sync_enabled,integration_status').eq('organization_id', merchant.organizationId).order('created_at', { ascending: false }),
+    merchant.client.from('supplier_orders').select('id,connection_id,external_order_id,status,tracking_number,tracking_url,carrier,submitted_at').eq('order_id', id).order('submitted_at', { ascending: false }),
   ]);
 
   if (orderResult.error || itemsResult.error || historyResult.error || snapshotResult.error
-    || sessionsResult.error || transactionsResult.error || refundsResult.error || shipmentsResult.error || addressResult.error) {
+    || sessionsResult.error || transactionsResult.error || refundsResult.error || shipmentsResult.error || addressResult.error
+    || supplierConnectionsResult.error || supplierOrdersResult.error) {
     throw new Error('Unable to load order.');
   }
   const order = orderResult.data as OrderRecord | null;
@@ -167,6 +171,9 @@ export default async function OrderDetailPage({
   const formattedAddress = [address.line1, address.line2, address.city, address.region, address.postal_code, address.country].filter(Boolean).join(', ');
   const isPaid = ['paid', 'partially_refunded', 'refunded'].includes(order.payment_status);
   const canFulfil = canManage && isPaid && order.status !== 'cancelled' && fulfilmentLines.some((line) => line.remaining > 0);
+  const supplierConnections = (supplierConnectionsResult.data ?? []) as Array<{ id: string; provider_key: string; display_name: string; status: string; enabled: boolean; integration_status: string | null }>;
+  const supplierOrders = (supplierOrdersResult.data ?? []) as Array<{ id: string; connection_id: string; external_order_id: string; status: string; tracking_number: string | null; tracking_url: string | null; carrier: string | null; submitted_at: string }>;
+  const supplierEligible = canManage && order.payment_status === 'paid' && order.status !== 'cancelled';
 
   return (
     <DashboardShell organizationName={merchant.organizationName} userEmail={merchant.user.email ?? undefined} pageTitle={order.order_number}>
@@ -383,6 +390,59 @@ export default async function OrderDetailPage({
           {isPaid && !canFulfil && <p className="phase4-note" style={{ marginTop: 12 }}>All line items are shipped, the order is cancelled, or your role cannot manage fulfilment.</p>}
         </section>
       </div>
+
+      {supplierEligible && (
+        <section className="surface-card commerce-panel">
+          <div className="surface-heading"><div><span className="eyebrow-label">SUPPLIER FULFILMENT</span><h2>Submit to a supplier</h2></div><span className="quiet-badge">PAID ORDER GUARD</span></div>
+          {supplierConnections.length === 0 ? (
+            <p className="phase4-note">No supplier connections yet. <Link href="/dashboard/suppliers">Connect a supplier</Link> and map its variants to this order’s products.</p>
+          ) : (
+            <form action={submitSupplierOrderAction} className="field-grid">
+              <label>Supplier connection
+                <select name="connection_id" required>
+                  <option value="">Select a supplier…</option>
+                  {supplierConnections.map((connection) => (
+                    <option value={connection.id} key={connection.id}>{connection.display_name} ({connection.provider_key} · {connection.status})</option>
+                  ))}
+                </select>
+              </label>
+              <input type="hidden" name="order_id" value={order.id} />
+              <button className="button-primary" type="submit">Submit to supplier</button>
+            </form>
+          )}
+          {supplierOrders.length > 0 && (
+            <div className="commerce-table-wrap" style={{ marginTop: 14 }}>
+              <table className="commerce-table">
+                <thead><tr><th>SUPPLIER ORDER</th><th>STATUS</th><th>TRACKING</th><th>SUBMITTED</th><th>ACTIONS</th></tr></thead>
+                <tbody>
+                  {supplierOrders.map((supplierOrder) => (
+                    <tr key={supplierOrder.id}>
+                      <td><strong>{supplierOrder.external_order_id}</strong><small>{supplierOrder.carrier ?? 'No carrier'}</small></td>
+                      <td><span className={`phase4-tag ${supplierOrder.status === 'delivered' ? 'succeeded' : supplierOrder.status === 'cancelled' ? 'failed' : 'pending'}`}>{supplierOrder.status}</span></td>
+                      <td>{supplierOrder.tracking_number ?? '—'}</td>
+                      <td>{new Date(supplierOrder.submitted_at).toLocaleString()}</td>
+                      <td>
+                        <div className="connection-actions">
+                          <form action={syncSupplierOrderAction}>
+                            <input type="hidden" name="connection_id" value={supplierOrder.connection_id} />
+                            <input type="hidden" name="external_order_id" value={supplierOrder.external_order_id} />
+                            <button className="button-secondary" type="submit">Sync</button>
+                          </form>
+                          <form action={cancelSupplierOrderAction}>
+                            <input type="hidden" name="connection_id" value={supplierOrder.connection_id} />
+                            <input type="hidden" name="external_order_id" value={supplierOrder.external_order_id} />
+                            <button className="button-outline-danger" type="submit">Cancel</button>
+                          </form>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="surface-card commerce-panel">
         <div className="surface-heading">

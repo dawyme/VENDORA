@@ -31,14 +31,14 @@ type PaidOrder = { id: string; order_number: string; total_minor: number; curren
 type PaymentReviewFlag = { order_id: string; payment_transaction_id: string | null; status: string };
 
 export default async function RefundsPage({ searchParams }: { searchParams: Promise<{ message?: string; saved?: string }> }) {
-  const [{ client, organizationName, user, role }, query] = await Promise.all([requireMerchant(), searchParams]);
+  const [{ client, organizationId, organizationName, user, role }, query] = await Promise.all([requireMerchant(), searchParams]);
   const canManage = role === 'owner' || role === 'admin';
 
   const [refundsResult, eventsResult, ordersResult, reviewFlagsResult] = await Promise.all([
     client.from('refunds').select('id,order_id,amount_minor,currency,reason,status,provider_code,provider_refund_id,created_at,updated_at').order('created_at', { ascending: false }).limit(50),
     client.from('refund_events').select('id,refund_id,from_status,to_status,note,created_at').order('created_at', { ascending: false }).limit(50),
     client.from('orders').select('id,order_number,total_minor,currency,payment_status').in('payment_status', ['paid', 'partially_refunded', 'pending_verification']).order('created_at', { ascending: false }).limit(100),
-    client.from('payment_review_flags').select('order_id,payment_transaction_id,status').eq('status', 'pending'),
+    client.from('payment_review_flags').select('order_id,payment_transaction_id,status').eq('organization_id', organizationId).eq('status', 'pending'),
   ]);
   if (refundsResult.error || eventsResult.error || ordersResult.error || reviewFlagsResult.error) throw new Error('Unable to load refund records.');
 

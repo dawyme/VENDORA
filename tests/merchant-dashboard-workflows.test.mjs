@@ -16,7 +16,7 @@ const data = (value) => typeof value === 'string' && /^[\[{]/.test(value) ? JSON
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 let sequence = 100;
 
-async function createDb() {
+async function createDb({ migrationsThrough = null } = {}) {
   const db = await PGlite.create({ loadDataDir: await dataDir() });
   await db.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin;
@@ -32,6 +32,7 @@ async function createDb() {
     grant select,insert,delete on storage.objects to anon,authenticated;
   `);
   for (const file of readdirSync('supabase/migrations').filter((name) => name.endsWith('.sql')).sort()) {
+    if (migrationsThrough && file > migrationsThrough) continue;
     await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
   }
   await db.query(`insert into auth.users(id,email,email_confirmed_at) values
@@ -473,6 +474,42 @@ test('late payment on an expired checkout is ledgered and flagged without reclai
   const unmatchedFlag = (await db.query(`select organization_id,reason from public.payment_review_flags where provider_event_id=$1`, [unmatchedPayload.id])).rows[0];
   assert.equal(unmatchedFlag.organization_id, null);
   assert.equal(unmatchedFlag.reason, 'payment_session_not_found');
+});
+
+test('ignored late successes are backfilled and retry links the captured ledger', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb({ migrationsThrough: '20261225000016_promotion_reservation_lifecycle.sql' });
+  t.after(() => db.close());
+  await rpc(db, 'authenticated', ownerA, `select public.save_payment_provider_config($1::uuid,$2,$3,$4::bool,$5,$6::text[])`, [orgA, 'sandbox', 'test', true, 'Sandbox simulator', ['USD']]);
+  const expired = await makeCheckout(db, 'backfill@example.test');
+  const payment = await rpc(db, 'anon', null, `select public.request_payment_session($1,$2) as data`, [expired.token, 'sandbox']);
+  await rpc(db, 'service_role', null, `select public.attach_payment_provider_session($1,$2,$3,$4)`, [payment.payment_session_id, 'cs_backfill_checkout', 'https://sandbox.test/backfill', 'pi_backfill_checkout']);
+  await db.query(`update public.checkout_sessions set expires_at=now()-interval '1 minute' where id=$1`, [expired.checkoutId]);
+
+  const payload = {
+    id: 'evt_backfilled_late_success', type: 'sandbox.payment.succeeded',
+    data: { object: {
+      id: 'cs_backfill_checkout', amount_total: payment.amount_minor, currency: 'usd',
+      metadata: { payment_session_id: payment.payment_session_id },
+    } },
+  };
+  const raw = JSON.stringify(payload);
+  const oldResult = await rpc(db, 'service_role', null, `select public.process_payment_webhook($1,$2,$3,$4::jsonb,$5,$6) as data`, ['sandbox', payload.id, payload.type, raw, sha256(raw), true]);
+  assert.equal(oldResult.ignored, true);
+  assert.equal(oldResult.reason, 'checkout_not_active');
+
+  // Apply only the new migration after the old ignored event exists.
+  await db.exec(readFileSync('supabase/migrations/20261225000017_payment_review_and_checkout_replay.sql', 'utf8'));
+  const backfilled = (await db.query(`select payment_transaction_id from public.payment_review_flags where provider_event_id=$1`, [payload.id])).rows[0];
+  assert.equal(backfilled.payment_transaction_id, null);
+
+  const result = await rpc(db, 'service_role', null, `select public.process_payment_webhook($1,$2,$3,$4::jsonb,$5,$6) as data`, ['sandbox', payload.id, payload.type, raw, sha256(raw), true]);
+  assert.equal(result.processed, true);
+  assert.equal(result.review_required, true);
+  const flag = (await db.query(`select payment_transaction_id,amount_minor,currency from public.payment_review_flags where provider_event_id=$1`, [payload.id])).rows[0];
+  assert.equal(flag.payment_transaction_id, result.payment_transaction_id);
+  assert.equal(flag.amount_minor, payment.amount_minor);
+  assert.equal(flag.currency, 'USD');
+  assert.equal((await db.query(`select count(*)::int as count from public.payment_transactions where order_id=$1 and transaction_type='payment'`, [expired.orderId])).rows[0].count, 1);
 });
 
 test('expired checkout replay requires a new checkout and does not reclaim promotion capacity', { timeout: 180000 }, async (t) => {

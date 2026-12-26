@@ -146,6 +146,7 @@ export default async function OrderDetailPage({
   const refunds = (refundsResult.data ?? []) as RefundRow[];
   const reviewFlags = (reviewFlagsResult.data ?? []) as PaymentReviewFlag[];
   const hasPendingReview = reviewFlags.some((flag) => flag.status === 'pending');
+  const hasCapturedPendingReview = reviewFlags.some((flag) => flag.status === 'pending' && flag.payment_transaction_id);
   const shipments = (shipmentsResult.data ?? []) as FulfilmentRow[];
   const shippingAddress = addressResult.data as ShippingAddressRow | null;
   const [shipmentItemsResult, shippingMethodsResult] = await Promise.all([
@@ -213,9 +214,11 @@ export default async function OrderDetailPage({
       {hasPendingReview && !isPaid && <div className="domain-honesty-banner">
         <span>!</span>
         <div>
-          <strong>Verified payment recorded; merchant review required.</strong>
-          <p>The successful provider payment is in the immutable ledger, but this inactive checkout was not automatically confirmed. Review the payment or open the refund workflow.</p>
-          <Link className="text-action" href="/dashboard/refunds">Review or refund ↗</Link>
+          <strong>{hasCapturedPendingReview ? 'Verified payment recorded; merchant review required.' : 'Verified provider event needs review.'}</strong>
+          <p>{hasCapturedPendingReview
+            ? 'The successful provider payment is in the immutable ledger, but this inactive checkout was not automatically confirmed. Review the payment or open the refund workflow.'
+            : 'The provider event was retained for review, but no payment was automatically confirmed. Review the provider record before fulfilling or refunding.'}</p>
+          <Link className="text-action" href={hasCapturedPendingReview ? '/dashboard/refunds' : '/dashboard/payments'}>{hasCapturedPendingReview ? 'Review or refund' : 'Review payment'} ↗</Link>
         </div>
       </div>}
       {isPaid && <div className="status-toast success-toast" role="status"><span>✓</span>Payment was confirmed by a verified provider webhook. Financial ledger entries below are immutable.</div>}

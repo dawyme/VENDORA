@@ -61,12 +61,15 @@ begin
     p_webhook_event_id, p_organization_id, p_order_id, p_payment_session_id,
     p_payment_transaction_id, p_provider_code, p_provider_event_id, p_reason,
     p_amount_minor, p_currency, coalesce(p_details, '{}'::jsonb)
-  ) on conflict (webhook_event_id) do nothing
+  ) on conflict (webhook_event_id) do update set
+    organization_id = coalesce(payment_review_flags.organization_id, excluded.organization_id),
+    order_id = coalesce(payment_review_flags.order_id, excluded.order_id),
+    payment_session_id = coalesce(payment_review_flags.payment_session_id, excluded.payment_session_id),
+    payment_transaction_id = coalesce(excluded.payment_transaction_id, payment_review_flags.payment_transaction_id),
+    amount_minor = coalesce(excluded.amount_minor, payment_review_flags.amount_minor),
+    currency = coalesce(excluded.currency, payment_review_flags.currency),
+    details = payment_review_flags.details || excluded.details
   returning id into flag_id;
-  if flag_id is null then
-    select id into flag_id from public.payment_review_flags
-    where webhook_event_id = p_webhook_event_id;
-  end if;
   return flag_id;
 end;
 $$;

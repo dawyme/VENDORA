@@ -21,6 +21,7 @@ const adminNav = [
     { label: 'Payments', href: '/admin/finance', icon: '＄' },
     { label: 'Provider directory', href: '/admin/providers', icon: '◈' },
     { label: 'Transactions', href: '/admin/finance', icon: '⇄' },
+    { label: 'Unmatched payments', href: '/admin/finance/unmatched-payments', icon: '!' },
     { label: 'Financial audit', href: '/admin/finance/audit', icon: '≋' },
     { label: 'Commissions', href: '/admin/capabilities/commissions', icon: '%' },
     { label: 'Payouts', href: '/admin/capabilities/payouts', icon: '↗' },

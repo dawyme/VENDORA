@@ -479,5 +479,32 @@ export async function transitionOrderStatusAction(form: FormData) {
   revalidatePath('/dashboard/orders');
   revalidatePath(backPath);
   revalidatePath('/dashboard/inventory');
-  redirectWith(backPath, `Order moved to ${toStatus}. Payment status is changed only by verified provider webhooks or refund confirmations.`, 'saved');
+  redirectWith(backPath, `Order moved to ${toStatus}. Payment status is changed only by verified provider webhooks, refund confirmations, or an authorized payment-review acceptance.`, 'saved');
+}
+
+export async function acceptPaymentReviewAction(form: FormData) {
+  const { client, role } = await requireMerchant();
+  const reviewFlagId = field(form, 'review_flag_id');
+  const orderId = field(form, 'order_id');
+  const backPath = isUuid(orderId) ? `/dashboard/orders/${orderId}` : '/dashboard/orders';
+  assertManager(role, backPath);
+  if (!isUuid(reviewFlagId) || !isUuid(orderId)) redirectWith(backPath, 'Select a valid payment review.');
+
+  const { data, error } = await client.rpc('accept_payment_review_flag', {
+    p_review_flag_id: reviewFlagId,
+    p_note: field(form, 'note'),
+  });
+  if (error || !data || typeof data !== 'object') {
+    redirectWith(backPath, sanitizeNextError(error, 'Could not accept the payment review.'));
+  }
+  const result = data as { order_id?: string; replayed?: boolean };
+  if (result.order_id && result.order_id !== orderId) {
+    redirectWith('/dashboard/orders', 'The payment review belongs to a different order.');
+  }
+  revalidatePath('/dashboard/orders');
+  revalidatePath(backPath);
+  revalidatePath('/dashboard/inventory');
+  redirectWith(backPath, result.replayed
+    ? 'This payment review was already accepted; stock was not changed again.'
+    : 'Order accepted after the captured payment and stock reservation were verified.', 'saved');
 }

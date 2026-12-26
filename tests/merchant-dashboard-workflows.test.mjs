@@ -538,3 +538,142 @@ test('expired checkout replay requires a new checkout and does not reclaim promo
   assert.equal(await countedRedemption(db, created.order_id), false);
   assert.equal(await countedRedemption(db, waiting.orderId), true);
 });
+
+async function makeLatePaymentReview(db, email = 'review@example.test') {
+  await rpc(db, 'authenticated', ownerA, `select public.save_payment_provider_config($1::uuid,$2,$3,$4::bool,$5,$6::text[])`, [orgA, 'sandbox', 'test', true, 'Sandbox simulator', ['USD']]);
+  const checkout = await makeCheckout(db, email);
+  const payment = await rpc(db, 'anon', null, `select public.request_payment_session($1,$2) as data`, [checkout.token, 'sandbox']);
+  const providerSession = `cs_review_${checkout.orderId}`;
+  const paymentIntent = `pi_review_${checkout.orderId}`;
+  await rpc(db, 'service_role', null, `select public.attach_payment_provider_session($1,$2,$3,$4)`, [payment.payment_session_id, providerSession, 'https://sandbox.test/review', paymentIntent]);
+  await db.query(`update public.checkout_sessions set expires_at=now()-interval '1 minute' where id=$1`, [checkout.checkoutId]);
+  const payload = {
+    id: `evt_review_${sequence++}`, type: 'sandbox.payment.succeeded',
+    data: { object: {
+      id: providerSession, amount_total: payment.amount_minor, currency: 'usd',
+      metadata: { payment_session_id: payment.payment_session_id },
+    } },
+  };
+  const raw = JSON.stringify(payload);
+  const result = await rpc(db, 'service_role', null, `select public.process_payment_webhook($1,$2,$3,$4::jsonb,$5,$6) as data`, ['sandbox', payload.id, payload.type, raw, sha256(raw), true]);
+  assert.equal(result.review_required, true);
+  const flag = (await db.query(`select id from public.payment_review_flags where order_id=$1`, [checkout.orderId])).rows[0];
+  return { ...checkout, payment, paymentIntent, flagId: flag.id, payload };
+}
+
+async function confirmReviewRefund(db, refundId, amountMinor, providerRefundId = `re_${refundId}`) {
+  await db.query(`update public.refunds set status='succeeded',provider_refund_id=$2,updated_at=now() where id=$1`, [refundId, providerRefundId]);
+  const refund = (await db.query(`select organization_id,order_id,currency from public.refunds where id=$1`, [refundId])).rows[0];
+  await db.query(`insert into public.payment_transactions (
+    organization_id,order_id,refund_id,transaction_type,status,direction,amount_minor,currency,
+    provider_code,provider_reference,idempotency_key
+  ) values ($1,$2,$3,'refund','succeeded','credit',$4,$5,'sandbox',$6,$7)`, [
+    refund.organization_id, refund.order_id, refundId, amountMinor, refund.currency,
+    providerRefundId, `refund:${refundId}`,
+  ]);
+}
+
+test('payment review acceptance checks roles and stock without double-reserving inventory', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  const review = await makeLatePaymentReview(db, 'accept-review@example.test');
+  const accept = (user) => rpc(db, 'authenticated', user, `select public.accept_payment_review_flag($1,$2) as data`, [review.flagId, 'Stock checked by review']);
+  await assert.rejects(accept(staffA), /Owner or admin permission required/);
+  await assert.rejects(accept(ownerB), /Owner or admin permission required/);
+
+  await db.query(`update public.product_variants set stock_quantity=0 where id=$1`, [variantA]);
+  await assert.rejects(accept(ownerA), /Insufficient stock/);
+  assert.equal((await db.query(`select status from public.payment_review_flags where id=$1`, [review.flagId])).rows[0].status, 'pending');
+  assert.equal((await db.query(`select payment_status from public.orders where id=$1`, [review.orderId])).rows[0].payment_status, 'pending_verification');
+
+  await db.query(`update public.product_variants set stock_quantity=20 where id=$1`, [variantA]);
+  const accepted = await accept(ownerA);
+  assert.equal(accepted.status, 'resolved');
+  assert.equal(accepted.order_status, 'confirmed');
+  assert.equal(accepted.payment_status, 'paid');
+  assert.equal(accepted.replayed, false);
+  assert.equal((await db.query(`select stock_quantity from public.product_variants where id=$1`, [variantA])).rows[0].stock_quantity, 19);
+  assert.equal((await db.query(`select count(*)::int as count from public.inventory_movements where reference_id=$1 and reason='order_reserved'`, [review.orderId])).rows[0].count, 1);
+  const replayed = await accept(ownerA);
+  assert.equal(replayed.replayed, true);
+  assert.equal((await db.query(`select stock_quantity from public.product_variants where id=$1`, [variantA])).rows[0].stock_quantity, 19);
+
+  const adminReview = await makeLatePaymentReview(db, 'admin-review@example.test');
+  // Simulate the reservation already created by checkout creation. Acceptance
+  // must verify and reuse it, not deduct the same unit a second time.
+  await db.query(`select public.commerce_apply_inventory_delta($1,$2,-1,'order_reserved','order',$3,$4,'Existing checkout reservation',null)`, [orgA, variantA, adminReview.orderId, `${adminReview.orderId}:reserve:${variantA}`]);
+  await db.query(`update public.orders set inventory_reserved=true where id=$1`, [adminReview.orderId]);
+  const adminAccepted = await rpc(db, 'authenticated', adminA, `select public.accept_payment_review_flag($1,$2) as data`, [adminReview.flagId, 'Admin stock check']);
+  assert.equal(adminAccepted.status, 'resolved');
+  assert.equal((await db.query(`select stock_quantity from public.product_variants where id=$1`, [variantA])).rows[0].stock_quantity, 18);
+});
+
+test('payment review refunds reconcile provider success and reopen failed attempts', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  const review = await makeLatePaymentReview(db, 'refund-review@example.test');
+  const key = 'review-refund-full-key';
+  const created = await rpc(db, 'authenticated', ownerA, `select public.refund_payment_review_flag($1,$2,$3,$4) as data`, [review.flagId, review.payment.amount_minor, 'Late payment refund', key]);
+  assert.equal(created.status, 'pending');
+  assert.equal(created.review_status, 'refund_requested');
+  assert.equal((await db.query(`select status from public.payment_review_flags where id=$1`, [review.flagId])).rows[0].status, 'refund_requested');
+  const replay = await rpc(db, 'authenticated', ownerA, `select public.refund_payment_review_flag($1,$2,$3,$4) as data`, [review.flagId, review.payment.amount_minor, 'Late payment refund', key]);
+  assert.equal(replay.replayed, true);
+  assert.equal((await db.query(`select count(*)::int as count from public.refunds where order_id=$1`, [review.orderId])).rows[0].count, 1);
+  await assert.rejects(rpc(db, 'authenticated', ownerA, `select public.refund_payment_review_flag($1,$2,$3,$4) as data`, [review.flagId, review.payment.amount_minor, 'Late payment refund', 'different-review-key']), /already pending/);
+
+  await confirmReviewRefund(db, created.refund_id, review.payment.amount_minor, 're_review_full');
+  assert.equal((await db.query(`select payment_status,payment_verified_at is not null as verified from public.orders where id=$1`, [review.orderId])).rows[0].payment_status, 'refunded');
+  assert.equal((await db.query(`select status from public.payment_review_flags where id=$1`, [review.flagId])).rows[0].status, 'resolved');
+
+  const failedReview = await makeLatePaymentReview(db, 'failed-refund-review@example.test');
+  const failed = await rpc(db, 'authenticated', ownerA, `select public.refund_payment_review_flag($1,$2,$3,$4) as data`, [failedReview.flagId, failedReview.payment.amount_minor, 'Retry refund', 'failed-review-key']);
+  await rpc(db, 'authenticated', ownerA, `select public.set_refund_status($1,$2,'failed','Provider unavailable')`, [orgA, failed.refund_id]);
+  assert.equal((await db.query(`select status from public.payment_review_flags where id=$1`, [failedReview.flagId])).rows[0].status, 'pending');
+  const failedReplay = await rpc(db, 'authenticated', ownerA, `select public.refund_payment_review_flag($1,$2,$3,$4) as data`, [failedReview.flagId, failedReview.payment.amount_minor, 'Retry refund', 'failed-review-key']);
+  assert.equal(failedReplay.status, 'failed');
+  assert.equal(failedReplay.replayed, true);
+  const retry = await rpc(db, 'authenticated', ownerA, `select public.refund_payment_review_flag($1,$2,$3,$4) as data`, [failedReview.flagId, failedReview.payment.amount_minor, 'Retry refund', 'retry-review-key']);
+  assert.equal(retry.status, 'pending');
+  assert.equal(retry.replayed, false);
+  assert.equal((await db.query(`select count(*)::int as count from public.refunds where order_id=$1`, [failedReview.orderId])).rows[0].count, 2);
+
+  const partialReview = await makeLatePaymentReview(db, 'partial-refund-review@example.test');
+  const partialAmount = Math.floor(partialReview.payment.amount_minor / 2);
+  const partial = await rpc(db, 'authenticated', ownerA, `select public.refund_payment_review_flag($1,$2,$3,$4) as data`, [partialReview.flagId, partialAmount, 'Partial review refund', 'partial-review-key']);
+  await confirmReviewRefund(db, partial.refund_id, partialAmount, 're_review_partial');
+  assert.equal((await db.query(`select status from public.payment_review_flags where id=$1`, [partialReview.flagId])).rows[0].status, 'reviewed');
+  assert.equal((await db.query(`select payment_status from public.orders where id=$1`, [partialReview.orderId])).rows[0].payment_status, 'partially_refunded');
+  const remainder = partialReview.payment.amount_minor - partialAmount;
+  const finalRefund = await rpc(db, 'authenticated', ownerA, `select public.refund_payment_review_flag($1,$2,$3,$4) as data`, [partialReview.flagId, remainder, 'Remaining review refund', 'final-review-key']);
+  await confirmReviewRefund(db, finalRefund.refund_id, remainder, 're_review_final');
+  assert.equal((await db.query(`select status from public.payment_review_flags where id=$1`, [partialReview.flagId])).rows[0].status, 'resolved');
+  assert.equal((await db.query(`select payment_status from public.orders where id=$1`, [partialReview.orderId])).rows[0].payment_status, 'refunded');
+});
+
+test('platform unmatched-payment RPC is admin-only and excludes matched reviews', { timeout: 180000 }, async (t) => {
+  const { db } = await createDb(); t.after(() => db.close());
+  const eventId = id(sequence++); const flagId = id(sequence++);
+  await db.query(`insert into public.payment_webhook_events (
+    id,provider_code,provider_event_id,event_type,processing_status,payload_hash
+  ) values ($1,'sandbox','evt_unmatched_platform','sandbox.payment.succeeded','failed',$2)`, [eventId, 'a'.repeat(64)]);
+  await db.query(`insert into public.payment_review_flags (
+    id,webhook_event_id,provider_code,provider_event_id,reason,amount_minor,currency,details
+  ) values ($1,$2,'sandbox','evt_unmatched_platform','payment_session_not_found',1250,'USD',$3::jsonb)`, [flagId, eventId, JSON.stringify({ provider_session_id: 'cs_missing', provider_payment_intent_id: 'pi_missing' })]);
+  const matchedEvent = id(sequence++); const matchedFlag = id(sequence++);
+  await db.query(`insert into public.payment_webhook_events (
+    id,provider_code,provider_event_id,event_type,processing_status,payload_hash
+  ) values ($1,'sandbox','evt_matched_platform','sandbox.payment.succeeded','processed',$2)`, [matchedEvent, 'b'.repeat(64)]);
+  await db.query(`insert into public.payment_review_flags (
+    id,organization_id,webhook_event_id,provider_code,provider_event_id,reason
+  ) values ($1,$2,$3,'sandbox','evt_matched_platform','checkout_not_active')`, [matchedFlag, orgA, matchedEvent]);
+  await db.query(`insert into public.platform_admins(user_id,platform_role) values ($1,'PLATFORM_ADMIN')`, [ownerA]);
+
+  const list = (user) => rpc(db, 'authenticated', user, `select coalesce(jsonb_agg(value), '[]'::jsonb) as data from public.platform_list_unmatched_payments(50) as value`);
+  const rows = await list(ownerA);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].review_flag_id, flagId);
+  assert.equal(rows[0].provider_session_id, 'cs_missing');
+  assert.equal(rows[0].amount_minor, 1250);
+  assert.equal(rows[0].event_type, 'sandbox.payment.succeeded');
+  await assert.rejects(list(ownerB), /Platform administrator access required/);
+  await assert.rejects(list(staffA), /Platform administrator access required/);
+});

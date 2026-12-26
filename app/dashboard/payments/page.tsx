@@ -54,6 +54,16 @@ type Transaction = {
   settlement_reference: string | null;
   created_at: string;
 };
+type PaymentReviewFlag = {
+  id: string;
+  order_id: string;
+  reason: string;
+  status: string;
+  amount_minor: number | null;
+  currency: string | null;
+  payment_transaction_id: string | null;
+  created_at: string;
+};
 type Connection = {
   id: string;
   provider_code: string;
@@ -106,7 +116,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const [{ client, organizationId, organizationName, user, role }, query] = await Promise.all([requireMerchant(), searchParams]);
   const canManage = role === 'owner' || role === 'admin';
 
-  const [configsResult, sessionsResult, transactionsResult, preferencesResult, connectionsResult, walletMethodsResult, reconciliationResult] = await Promise.all([
+  const [configsResult, sessionsResult, transactionsResult, preferencesResult, connectionsResult, walletMethodsResult, reconciliationResult, reviewFlagsResult] = await Promise.all([
     client.from('payment_provider_configs').select('id,provider_code,mode,enabled,display_name,supported_currencies,connection_id,updated_at').eq('organization_id', organizationId).order('provider_code'),
     client.from('payment_sessions').select('id,provider_code,mode,status,amount_minor,currency,provider_session_id,failure_code,wallet_code,flow_type,created_at').order('created_at', { ascending: false }).limit(25),
     client.from('payment_transactions').select('id,transaction_type,status,amount_minor,currency,provider_code,provider_reference,wallet_code,flow_type,settlement_reference,created_at').order('created_at', { ascending: false }).limit(25),
@@ -114,9 +124,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     client.rpc('get_merchant_provider_connections', { p_organization_id: organizationId }),
     client.rpc('get_merchant_wallet_methods', { p_organization_id: organizationId }),
     client.rpc('get_merchant_payment_reconciliation', { p_organization_id: organizationId }),
+    client.from('payment_review_flags').select('id,order_id,reason,status,amount_minor,currency,payment_transaction_id,created_at').eq('organization_id', organizationId).order('created_at', { ascending: false }).limit(50),
   ]);
   if (configsResult.error || sessionsResult.error || transactionsResult.error || preferencesResult.error
-    || connectionsResult.error || walletMethodsResult.error || reconciliationResult.error) {
+    || connectionsResult.error || walletMethodsResult.error || reconciliationResult.error || reviewFlagsResult.error) {
     throw new Error('Unable to load payment records.');
   }
 
@@ -129,6 +140,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const connections = asArray<Connection>(connectionsResult.data);
   const walletMethods = asArray<MerchantWallet>(walletMethodsResult.data);
   const reconciliation = asArray<ReconciliationRow>(reconciliationResult.data);
+  const reviewFlags = asArray<PaymentReviewFlag>(reviewFlagsResult.data);
+  const reviewOrderIds = [...new Set(reviewFlags.map((flag) => flag.order_id).filter(Boolean))];
+  const reviewOrdersResult = reviewOrderIds.length
+    ? await client.from('orders').select('id,order_number').in('id', reviewOrderIds)
+    : { data: [], error: null };
+  if (reviewOrdersResult.error) throw new Error('Unable to load payment review orders.');
+  const reviewOrderNumbers = new Map((reviewOrdersResult.data ?? []).map((order) => [order.id, order.order_number]));
   const succeeded = transactions.filter((t) => t.transaction_type === 'payment' && t.status === 'succeeded').length;
   const failed = transactions.filter((t) => t.transaction_type === 'payment_failed').length;
   const webhookOrigin = canonicalPaymentOrigin();
@@ -168,6 +186,25 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         <article className="phase4-metric"><small>Failed payments</small><strong>{failed}</strong><span>provider-reported failures</span></article>
         <article className="phase4-metric"><small>Webhook processing</small><strong>{hasPaymentServiceCredentials() && hasCredentialEncryptionKey() ? 'Ready' : 'Setup'}</strong><span>{hasCredentialEncryptionKey() ? 'encrypted merchant credentials enabled' : 'encryption key required'}</span></article>
       </section>
+
+      {reviewFlags.length > 0 && <section className="surface-card commerce-panel" style={{ marginBottom: 16 }}>
+        <div className="surface-heading">
+          <div><span className="eyebrow-label">PAYMENT REVIEW</span><h2>Verified payments needing review</h2></div>
+          <span className="quiet-badge">{reviewFlags.length} FLAGS</span>
+        </div>
+        <p className="phase4-note">A verified successful payment requires review. Captured late payments remain pending verification and cannot be fulfilled automatically; review the order and refund through the provider when appropriate.</p>
+        <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>ORDER</th><th>REASON</th><th>AMOUNT</th><th>STATUS</th><th>LEDGER</th><th>CREATED</th></tr></thead><tbody>
+          {reviewFlags.map((flag) => <tr key={flag.id}>
+            <td><Link href={`/dashboard/orders/${flag.order_id}`}>{reviewOrderNumbers.get(flag.order_id) ?? `${flag.order_id.slice(0, 8)}…`} ↗</Link></td>
+            <td>{flag.reason.replaceAll('_', ' ')}</td>
+            <td>{formatMoney(flag.amount_minor, flag.currency ?? 'USD')}</td>
+            <td><span className={`phase4-tag ${flag.status === 'pending' ? 'pending' : 'succeeded'}`}>{flag.status.replaceAll('_', ' ')}</span></td>
+            <td>{flag.payment_transaction_id ? <code>{flag.payment_transaction_id.slice(0, 8)}…</code> : 'Review required'}</td>
+            <td>{new Date(flag.created_at).toLocaleString()}</td>
+          </tr>)}
+        </tbody></table></div>
+        {canManage && <Link className="text-action" href="/dashboard/refunds">Open refund workflow ↗</Link>}
+      </section>}
 
       <div className="phase4-two-col">
         <section className="surface-card commerce-panel">

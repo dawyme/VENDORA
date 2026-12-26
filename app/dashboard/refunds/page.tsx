@@ -28,21 +28,27 @@ type RefundEvent = {
   created_at: string;
 };
 type PaidOrder = { id: string; order_number: string; total_minor: number; currency: string; payment_status: string };
+type PaymentReviewFlag = { order_id: string; payment_transaction_id: string | null; status: string };
 
 export default async function RefundsPage({ searchParams }: { searchParams: Promise<{ message?: string; saved?: string }> }) {
-  const [{ client, organizationName, user, role }, query] = await Promise.all([requireMerchant(), searchParams]);
+  const [{ client, organizationId, organizationName, user, role }, query] = await Promise.all([requireMerchant(), searchParams]);
   const canManage = role === 'owner' || role === 'admin';
 
-  const [refundsResult, eventsResult, ordersResult] = await Promise.all([
+  const [refundsResult, eventsResult, ordersResult, reviewFlagsResult] = await Promise.all([
     client.from('refunds').select('id,order_id,amount_minor,currency,reason,status,provider_code,provider_refund_id,created_at,updated_at').order('created_at', { ascending: false }).limit(50),
     client.from('refund_events').select('id,refund_id,from_status,to_status,note,created_at').order('created_at', { ascending: false }).limit(50),
-    client.from('orders').select('id,order_number,total_minor,currency,payment_status').in('payment_status', ['paid', 'partially_refunded']).order('created_at', { ascending: false }).limit(100),
+    client.from('orders').select('id,order_number,total_minor,currency,payment_status').in('payment_status', ['paid', 'partially_refunded', 'pending_verification']).order('created_at', { ascending: false }).limit(100),
+    client.from('payment_review_flags').select('order_id,payment_transaction_id,status').eq('organization_id', organizationId).eq('status', 'pending'),
   ]);
-  if (refundsResult.error || eventsResult.error || ordersResult.error) throw new Error('Unable to load refund records.');
+  if (refundsResult.error || eventsResult.error || ordersResult.error || reviewFlagsResult.error) throw new Error('Unable to load refund records.');
 
   const refunds = (refundsResult.data ?? []) as Refund[];
   const events = (eventsResult.data ?? []) as RefundEvent[];
-  const orders = (ordersResult.data ?? []) as PaidOrder[];
+  const reviewFlags = (reviewFlagsResult.data ?? []) as PaymentReviewFlag[];
+  const capturedReviewOrderIds = new Set(reviewFlags.filter((flag) => flag.payment_transaction_id).map((flag) => flag.order_id));
+  const orders = ((ordersResult.data ?? []) as PaidOrder[]).filter((order) =>
+    ['paid', 'partially_refunded'].includes(order.payment_status) || capturedReviewOrderIds.has(order.id),
+  );
 
   return (
     <DashboardShell organizationName={organizationName} userEmail={user.email ?? undefined} pageTitle="Refunds">
@@ -67,6 +73,7 @@ export default async function RefundsPage({ searchParams }: { searchParams: Prom
       {canManage && <section className="surface-card commerce-panel">
         <div className="surface-heading"><div><span className="eyebrow-label">NEW REFUND</span><h2>Refund a verified payment</h2></div><span className="quiet-badge">OWNER / ADMIN</span></div>
         <p className="phase4-note">Only captured orders can be refunded. Pending and succeeded refunds are reserved against the remaining balance, so repeated submissions cannot over-refund. A refund becomes succeeded only after a signed provider webhook.</p>
+        {capturedReviewOrderIds.size > 0 && <p className="phase4-note">Captured late payments flagged for review are included below. Their orders remain pending verification until the merchant resolves the review.</p>}
         {orders.length === 0 ? <p className="phase4-empty">There are no paid orders available for refund.</p> : (
           <form action={createRefundAction} className="phase4-form-grid">
             <label className="phase4-wide">Order

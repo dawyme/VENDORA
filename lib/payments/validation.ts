@@ -1,6 +1,7 @@
 import { isUuid, parsePriceToMinor } from '@/lib/commerce/primitives.mjs';
 import { validateShippingAddress } from '@/lib/commerce/validation';
 import { getCatalogEntry, isKnownProviderCode } from './catalog';
+import { normalizeIsoCountryCode } from '@/lib/commerce/countries';
 
 export type CheckoutLine = { variant_id: string; quantity: number };
 
@@ -38,6 +39,8 @@ export function validateCheckoutInput(input: {
   walletCode?: string;
   flowType?: string;
   customerCountry?: string;
+  buyerPhone?: string;
+  orderNotes?: string;
   idempotencyKey: string;
   address: { line1?: string; line2?: string; city?: string; region?: string; postal_code?: string; country?: string };
 }): {
@@ -52,6 +55,8 @@ export function validateCheckoutInput(input: {
     walletCode: string | null;
     flowType: string | null;
     customerCountry: string | null;
+    buyerPhone: string | null;
+    orderNotes: string;
     idempotencyKey: string;
     shippingAddress: Record<string, string>;
   };
@@ -68,11 +73,20 @@ export function validateCheckoutInput(input: {
   }
   const buyerName = input.buyerName.trim();
   if (buyerName.length < 1 || buyerName.length > 120) return { ok: false, error: 'Enter your full name.' };
+  const buyerPhone = (input.buyerPhone ?? '').trim();
+  if (buyerPhone && (buyerPhone.length < 5 || buyerPhone.length > 32 || !/^[+0-9() ./-]+$/.test(buyerPhone))) {
+    return { ok: false, error: 'Enter a valid phone number.' };
+  }
+  const orderNotes = (input.orderNotes ?? '').trim();
+  if (orderNotes.length > 1000) return { ok: false, error: 'Order notes must be 1000 characters or fewer.' };
   const address = validateShippingAddress(input.address);
   if (!address.ok) return address;
   if (!address.value.line1 || !address.value.city || !address.value.country) {
     return { ok: false, error: 'Street, city and country are required for delivery.' };
   }
+  const country = normalizeIsoCountryCode(address.value.country);
+  if (!country) return { ok: false, error: 'Select a valid ISO-2 country.' };
+  address.value.country = country;
   const shippingMethodCode = input.shippingMethodCode.trim();
   if (!/^[a-z][a-z0-9_-]{0,59}$/.test(shippingMethodCode)) return { ok: false, error: 'Select a shipping method.' };
   const providerCode = input.providerCode.trim();
@@ -94,7 +108,7 @@ export function validateCheckoutInput(input: {
   }
   return {
     ok: true,
-    data: { storeSlug, items: items.value, buyerEmail, buyerName, shippingMethodCode, providerCode, walletCode, flowType, customerCountry, idempotencyKey, shippingAddress: address.value },
+    data: { storeSlug, items: items.value, buyerEmail, buyerName, buyerPhone: buyerPhone || null, orderNotes, shippingMethodCode, providerCode, walletCode, flowType, customerCountry, idempotencyKey, shippingAddress: address.value },
   };
 }
 

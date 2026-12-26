@@ -39,8 +39,8 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, ReadonlyArray<{ to:
   cancelled: [],
 };
 
-import { isUuid, parsePriceToMinor, slugify } from './primitives.mjs';
-export { isUuid, parsePriceToMinor, slugify };
+import { isUuid, parsePercentageToBasisPoints, parsePriceToMinor, slugify } from './primitives.mjs';
+export { isUuid, parsePercentageToBasisPoints, parsePriceToMinor, slugify };
 
 export function formatMoney(minor: number | null | undefined, currency = 'USD'): string {
   if (minor === null || minor === undefined || !Number.isFinite(minor)) return 'Not set';

@@ -4,8 +4,18 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { formatMoney } from '@/lib/commerce/format';
 import { createCheckoutSessionAction } from '@/app/checkout/actions';
+import { checkoutTotals } from '@/lib/payments/checkout-totals';
+import { ISO_COUNTRIES } from '@/lib/commerce/countries';
 
 export const CART_STORAGE_KEY = 'vendora-cart';
+
+export type CheckoutPreferences = {
+  guest_checkout: boolean;
+  require_phone: boolean;
+  order_notes_enabled: boolean;
+  default_tax_rate_bps: number;
+  terms_url: string | null;
+};
 
 export type CartLine = { variant_id: string; quantity: number };
 export type CheckoutVariant = {
@@ -67,6 +77,7 @@ export function CheckoutForm({
   shippingMethods,
   providers,
   walletMethods,
+  preferences,
 }: {
   storeSlug: string;
   storeName: string;
@@ -74,6 +85,7 @@ export function CheckoutForm({
   shippingMethods: CheckoutShippingMethod[];
   providers: CheckoutProvider[];
   walletMethods: CheckoutWallet[];
+  preferences: CheckoutPreferences;
 }) {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [idempotencyKey, setIdempotencyKey] = useState('');
@@ -112,13 +124,13 @@ export function CheckoutForm({
   }, [walletMethods]);
 
   const visibleLines = cart.filter((line) => variantMap.has(line.variant_id));
-  const subtotalMinor = visibleLines.reduce((sum, line) => {
-    const entry = variantMap.get(line.variant_id);
-    return sum + (entry?.variant.price_minor ?? 0) * line.quantity;
-  }, 0);
-  const shipping = shippingMethods.find((method) => method.code === shippingCode);
-  const totalMinor = subtotalMinor + (shipping?.rate_minor ?? 0);
-  const currency = visibleLines.length ? (variantMap.get(visibleLines[0].variant_id)?.variant.currency ?? 'USD') : 'USD';
+  const { currency, subtotalMinor, shipping, taxMinor, totalMinor, currencyMismatch } = checkoutTotals({
+    lines: visibleLines,
+    variantMap,
+    shippingCode,
+    shippingMethods,
+    taxRateBps: preferences.default_tax_rate_bps,
+  });
 
   const updateQuantity = (variantId: string, delta: number) => {
     setCart((current) => current
@@ -129,7 +141,7 @@ export function CheckoutForm({
     try { window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
   };
 
-  const ready = visibleLines.length > 0 && shippingMethods.length > 0 && providers.length > 0 && idempotencyKey.length >= 8
+  const ready = visibleLines.length > 0 && !currencyMismatch && shippingMethods.length > 0 && providers.length > 0 && idempotencyKey.length >= 8
     && (!walletCode || (flowType.length > 0 && Boolean(selectedWallet)));
 
   return (
@@ -145,6 +157,8 @@ export function CheckoutForm({
         <section className="checkout-section">
           <span className="checkout-kicker">01 / YOUR BAG</span>
           <h2>Items</h2>
+          {!preferences.guest_checkout && <p className="checkout-warning">Guest checkout is disabled. <Link href={`/login?next=${encodeURIComponent(`/s/${storeSlug}/checkout`)}`}>Sign in</Link> with the email address used for this order before continuing.</p>}
+          {currencyMismatch && <p className="checkout-warning" role="alert">This bag contains multiple currencies or a shipping rate in a different currency. Remove items or choose a matching shipping method before checkout.</p>}
           {visibleLines.length === 0 ? (
             <div className="checkout-empty">
               <strong>Your bag is empty.</strong>
@@ -182,6 +196,7 @@ export function CheckoutForm({
           <div className="checkout-fields">
             <label>Full name<input name="buyer_name" required maxLength={120} autoComplete="name" placeholder="Jordan Lee" /></label>
             <label>Email<input name="buyer_email" type="email" required maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
+            <label className="checkout-wide">Phone {preferences.require_phone ? '(required)' : '(optional)'}<input name="buyer_phone" type="tel" required={preferences.require_phone} maxLength={32} autoComplete="tel" placeholder="+1 868 555 0100" /></label>
           </div>
         </section>
 
@@ -194,7 +209,12 @@ export function CheckoutForm({
             <label>City<input name="city" required maxLength={160} autoComplete="address-level2" /></label>
             <label>State / region<input name="region" maxLength={160} autoComplete="address-level1" /></label>
             <label>Postal code<input name="postal_code" maxLength={160} autoComplete="postal-code" /></label>
-            <label>Country<input name="country" required maxLength={160} autoComplete="country-name" /></label>
+            <label>Country (ISO-2)
+              <select name="country" required autoComplete="country" defaultValue="TT">
+                {ISO_COUNTRIES.map((country) => <option value={country.code} key={country.code}>{country.name} ({country.code})</option>)}
+              </select>
+            </label>
+            {preferences.order_notes_enabled && <label className="checkout-wide">Order notes (optional)<textarea name="order_notes" maxLength={1000} rows={3} placeholder="Delivery instructions or a note for the merchant" /></label>}
           </div>
         </section>
 
@@ -230,6 +250,7 @@ export function CheckoutForm({
             </div>
           )}
           <div className="checkout-fields">
+            <label className="checkout-wide">Promotion code (optional)<input name="promotion_code" maxLength={40} autoComplete="off" placeholder="WEEKEND10" /><small>Leave empty to check for an eligible automatic offer. The final discount is calculated on the server.</small></label>
             <label>Customer country (ISO-2)
               <select name="customer_country_select" value={customerCountry} onChange={(event) => setCustomerCountry(event.target.value)} required>
                 {countryOptions.map((country) => <option value={country} key={country}>{country}</option>)}
@@ -253,6 +274,7 @@ export function CheckoutForm({
           {selectedWallet && <p className="checkout-honesty">
             {selectedWallet.name} is an external provider wallet, not VENDORA stored value. Eligibility is checked again on the server using merchant country, customer country and currency.
           </p>}
+          {preferences.terms_url && <p className="checkout-honesty"><a href={preferences.terms_url} target="_blank" rel="noreferrer">Read the store terms ↗</a></p>}
           <p className="checkout-honesty">
             Prices, shipping rates, tax and stock are recalculated securely on the server. An order is marked paid only after a signed payment-provider webhook is verified — never by this page or a browser redirect.
           </p>
@@ -265,9 +287,10 @@ export function CheckoutForm({
         <span className="checkout-kicker">ORDER SUMMARY</span>
         <h2>{storeName}</h2>
         <dl>
-          <div><dt>Items</dt><dd>{formatMoney(subtotalMinor, currency)}</dd></div>
+          <div><dt>Items</dt><dd>{currency ? formatMoney(subtotalMinor, currency) : '—'}</dd></div>
           <div><dt>Shipping</dt><dd>{shipping ? formatMoney(shipping.rate_minor, shipping.currency) : '—'}</dd></div>
-          <div className="checkout-total"><dt>Estimated total</dt><dd>{formatMoney(totalMinor, currency)}</dd></div>
+          <div><dt>Estimated tax</dt><dd>{currency ? formatMoney(taxMinor, currency) : '—'}</dd></div>
+          <div className="checkout-total"><dt>Estimated total</dt><dd>{currency ? formatMoney(totalMinor, currency) : '—'}</dd></div>
         </dl>
         <p>Your payment is collected on the provider&apos;s secure page. VENDORA never sees or stores card details.</p>
       </aside>

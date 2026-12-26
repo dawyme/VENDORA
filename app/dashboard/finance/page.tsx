@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { requireMerchant } from '@/lib/merchant';
 import { DashboardShell } from '../DashboardShell';
 import { formatMoney } from '@/lib/commerce/format';
+import { FlashMessages } from '../WorkspacePrimitives';
+import { ExpenseManager, type Expense } from './ExpenseManager';
 
 type CurrencyTotal = {
   currency: string;
@@ -32,20 +34,29 @@ type Transaction = {
   created_at: string;
 };
 
-export default async function FinancePage() {
-  const { client, organizationName, user } = await requireMerchant();
+export default async function FinancePage({ searchParams }: { searchParams: Promise<{ message?: string; saved?: string }> }) {
+  const [{ client, organizationName, user, role }, query] = await Promise.all([requireMerchant(), searchParams]);
+  const canManage = role === 'owner' || role === 'admin';
   const [summaryResult, transactionsResult] = await Promise.all([
     client.rpc('merchant_finance_summary'),
     client.rpc('merchant_list_transactions', { p_limit: 100 }),
   ]);
   if (summaryResult.error || transactionsResult.error) throw new Error('Unable to load financial records.');
+  const expensesResult = canManage
+    ? await client.from('merchant_expenses').select('id,category,description,amount_minor,currency,expense_date,status,receipt_url,notes,updated_at').order('expense_date', { ascending: false }).limit(100)
+    : { data: [], error: null };
+  if (expensesResult.error) throw new Error('Unable to load expense records.');
+  const expenses = (expensesResult.data ?? []) as Expense[];
   const summary = summaryResult.data as Summary;
   const transactions = (transactionsResult.data ?? []) as Transaction[];
   const currencies = summary.by_currency ?? [];
-  const netUsdLike = currencies.reduce((total, entry) => total + entry.net_minor, 0);
+  const hasSingleCurrency = currencies.length === 1;
+  const netCaptured = hasSingleCurrency ? currencies[0].net_minor : null;
+  const pendingRefunds = hasSingleCurrency ? currencies[0].pending_refunds_minor : null;
 
   return (
     <DashboardShell organizationName={organizationName} userEmail={user.email ?? undefined} pageTitle="Finance">
+      <FlashMessages message={query.message} saved={query.saved} />
       <section className="page-intro">
         <div>
           <span className="eyebrow-label">FINANCIAL SUMMARY <i /></span>
@@ -56,9 +67,9 @@ export default async function FinancePage() {
       </section>
 
       <section className="phase4-grid">
-        <article className="phase4-metric"><small>Net captured</small><strong>{formatMoney(netUsdLike, currencies[0]?.currency ?? 'USD')}</strong><span>{currencies.length > 1 ? 'mixed currencies — see breakdown' : 'succeeded payments minus succeeded refunds'}</span></article>
+        <article className="phase4-metric"><small>Net captured</small><strong>{hasSingleCurrency ? formatMoney(netCaptured, currencies[0].currency) : formatMoney(null)}</strong><span>{currencies.length > 1 ? 'mixed currencies — see breakdown' : 'succeeded payments minus succeeded refunds'}</span></article>
         <article className="phase4-metric"><small>Paid orders</small><strong>{summary.orders.paid}</strong><span>verified by provider webhook</span></article>
-        <article className="phase4-metric"><small>Pending refunds</small><strong>{currencies.reduce((total, entry) => total + entry.pending_refunds_minor, 0)}</strong><span>minor units reserved</span></article>
+        <article className="phase4-metric"><small>Pending refunds</small><strong>{hasSingleCurrency ? formatMoney(pendingRefunds, currencies[0].currency) : formatMoney(null)}</strong><span>{currencies.length > 1 ? 'mixed currencies — see breakdown' : 'minor units reserved'}</span></article>
         <article className="phase4-metric"><small>Ledger rows</small><strong>{summary.ledger.transactions}</strong><span>{summary.ledger.append_only ? 'append-only / immutable' : 'integrity unknown'}</span></article>
       </section>
 
@@ -109,6 +120,7 @@ export default async function FinancePage() {
           </tr>)}
         </tbody></table></div>
       </section>
+      <ExpenseManager expenses={expenses} canManage={canManage} />
     </DashboardShell>
   );
 }

@@ -6,6 +6,7 @@ import { categoryLabel, getPreviewProducts, getPreviewStore, normalizeThemeManif
 import type { ThemeManifest, ThemeSettings } from './catalog.mjs';
 import { ThemeArtwork } from './ThemeArtwork';
 import { SafeThemeImage } from './SafeThemeImage';
+import { navigationForStore, navigationChildren, type StoreNavigationItem } from '@/lib/stores/navigation';
 
 export type ThemedStore = PublicStore & {
   theme_id?: string | null; theme_version?: string | null; theme_settings?: ThemeSettings;
@@ -75,11 +76,19 @@ function ThemeFrame(props: ResolvedRendererProps & { children: ReactNode }) {
   </div>;
 }
 
+function ThemeNavigationItems({ items }: { items: StoreNavigationItem[] }) {
+  const roots = items.filter((item) => !item.parent_id || !items.some((parent) => parent.id === item.parent_id));
+  return <>{roots.map((item) => {
+    const children = navigationChildren(items, item.id);
+    return children.length ? <details className="theme-nav-branch" key={item.id ?? item.href}><summary>{item.label}</summary><div><Link href={item.href}>Overview</Link>{children.map((child) => <Link href={child.href} key={child.id ?? child.href}>{child.label}</Link>)}</div></details> : <Link href={item.href} key={item.id ?? item.href}>{item.label}</Link>;
+  })}</>;
+}
+
 function ThemeHeader({ store, manifest, settings, links, cartCount }: {
   store: ThemedStore; manifest: ThemeManifest; settings: ThemeSettings; links: ReturnType<typeof urls>; cartCount: number;
 }) {
   const logo = settings.logoUrl ?? store.logo_url;
-  const navigation = (settings.navigation?.length ? settings.navigation : [
+  const navigation = navigationForStore(store, settings.navigation?.length ? settings.navigation : [
     { label: 'Shop', href: '#featured' }, { label: 'Collections', href: '#categories' }, { label: 'Our story', href: '#story' },
   ]).map((item) => item.href.startsWith('#') ? { ...item, href: `${links.home}${item.href}` } : item);
   return <header className="theme-header">
@@ -87,14 +96,14 @@ function ThemeHeader({ store, manifest, settings, links, cartCount }: {
       {logo ? <SafeThemeImage src={logo} alt={`${store.name} logo`} className="theme-logo-image" eager /> : <span className="theme-brand-mark" aria-hidden="true">{store.name.slice(0, 1).toUpperCase()}</span>}
       <span className="theme-brand-name">{store.name}</span>
     </Link>
-    <nav className="theme-desktop-nav" aria-label="Store navigation">{navigation.map((item) => <Link key={`${item.label}-${item.href}`} href={item.href}>{item.label}</Link>)}</nav>
+    <nav className="theme-desktop-nav" aria-label="Store navigation"><ThemeNavigationItems items={navigation} /></nav>
     <form className="theme-search" action={links.search} method="get" role="search">
       <label className="sr-only" htmlFor={`theme-search-${manifest.id}`}>Search {store.name}</label>
       <input id={`theme-search-${manifest.id}`} name="q" type="search" placeholder="Search the edit" maxLength={100} />
       <button type="submit" aria-label="Search">↗</button>
     </form>
     <Link className="theme-bag" href={links.cart} aria-label={`Shopping bag with ${cartCount} items`}>Bag <span>{cartCount}</span></Link>
-    <details className="theme-mobile-nav"><summary>Menu</summary><nav aria-label="Mobile store navigation">{navigation.map((item) => <Link key={`mobile-${item.label}`} href={item.href}>{item.label}</Link>)}<Link href={links.collection}>All products</Link></nav></details>
+    <details className="theme-mobile-nav"><summary>Menu</summary><nav aria-label="Mobile store navigation"><ThemeNavigationItems items={navigation} /><Link href={links.collection}>All products</Link></nav></details>
   </header>;
 }
 

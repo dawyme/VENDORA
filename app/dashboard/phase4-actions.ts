@@ -138,22 +138,36 @@ export async function saveShippingMethodAction(form: FormData) {
 
 export async function createRefundAction(form: FormData) {
   const { client, organizationId, role } = await requireMerchant();
-  const backPath = '/dashboard/refunds';
-  assertManager(role, backPath);
   const orderId = field(form, 'order_id');
-  if (!isUuid(orderId)) redirectWith(backPath, 'Select a valid paid order.');
-  const amount = parseRefundAmount(field(form, 'amount'));
+  const reviewFlagId = field(form, 'review_flag_id') || null;
+  const backPath = reviewFlagId && isUuid(orderId) ? `/dashboard/orders/${orderId}` : '/dashboard/refunds';
+  assertManager(role, backPath);
+  if (!isUuid(orderId) || (reviewFlagId && !isUuid(reviewFlagId))) redirectWith(backPath, 'Select a valid paid order.');
+  const rawAmountMinor = field(form, 'amount_minor');
+  const amountMinor = Number(rawAmountMinor);
+  const amount = rawAmountMinor
+    ? /^\d+$/.test(rawAmountMinor) && Number.isSafeInteger(amountMinor) && amountMinor > 0
+      ? { ok: true as const, value: amountMinor }
+      : { ok: false as const, error: 'Enter a valid refund amount.' }
+    : parseRefundAmount(field(form, 'amount'));
   if (!amount.ok) redirectWith(backPath, amount.error);
   const reason = field(form, 'reason');
   const idempotencyKey = field(form, 'idempotency_key') || `refund-${randomUUID()}`;
 
-  const { data, error } = await client.rpc('create_refund', {
-    p_organization_id: organizationId,
-    p_order_id: orderId,
-    p_amount_minor: amount.value,
-    p_reason: reason,
-    p_idempotency_key: idempotencyKey,
-  });
+  const { data, error } = reviewFlagId
+    ? await client.rpc('refund_payment_review_flag', {
+        p_review_flag_id: reviewFlagId,
+        p_amount_minor: amount.value,
+        p_reason: reason,
+        p_idempotency_key: idempotencyKey,
+      })
+    : await client.rpc('create_refund', {
+        p_organization_id: organizationId,
+        p_order_id: orderId,
+        p_amount_minor: amount.value,
+        p_reason: reason,
+        p_idempotency_key: idempotencyKey,
+      });
   if (error || !data || typeof data !== 'object') {
     redirectWith(backPath, sanitizeNextError(error, 'Could not create the refund.'));
   }
@@ -167,10 +181,17 @@ export async function createRefundAction(form: FormData) {
     provider_payment_intent_id: string | null;
     connection_id: string | null;
     replayed?: boolean;
+    review_status?: string;
   };
   if (refund.replayed) {
     revalidateCommerce();
-    redirectWith(backPath, 'Existing refund returned (duplicate submission prevented).', 'saved');
+    revalidatePath(backPath);
+    if (refund.status === 'failed' || refund.status === 'cancelled') {
+      redirectWith(backPath, `Existing refund is ${refund.status}. Submit a new refund request with a fresh idempotency key.`);
+    }
+    redirectWith(backPath, refund.review_status === 'resolved'
+      ? 'The existing refund already resolved this payment review.'
+      : 'Existing refund returned (duplicate submission prevented).', 'saved');
   }
 
   let adapter: PaymentProviderAdapter | null = null;
@@ -230,9 +251,12 @@ export async function createRefundAction(form: FormData) {
   }
 
   revalidateCommerce();
-  redirectWith(backPath, adapter.code === 'sandbox'
-    ? 'Sandbox refund confirmed by a signed simulated webhook.'
-    : 'Refund submitted to the provider. It becomes succeeded only after a verified webhook.', 'saved');
+  revalidatePath(backPath);
+  redirectWith(backPath, reviewFlagId && adapter.code !== 'sandbox'
+    ? 'Refund submitted to the provider. The payment review stays open until a verified webhook confirms it.'
+    : adapter.code === 'sandbox'
+      ? 'Sandbox refund confirmed by a signed simulated webhook.'
+      : 'Refund submitted to the provider. It becomes succeeded only after a verified webhook.', 'saved');
 }
 
 export async function setRefundStatusAction(form: FormData) {

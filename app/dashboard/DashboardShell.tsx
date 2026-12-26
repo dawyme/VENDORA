@@ -11,7 +11,7 @@ const groups: Array<{ title: string; items: Item[] }> = [
   { title: 'COMMERCE', items: [
     { label: 'Overview', href: '/dashboard', icon: 'overview', available: true },
     { label: 'Products', href: '/dashboard/products', icon: 'products', available: true },
-    { label: 'Collections', icon: 'collections', note: 'Coming soon' },
+    { label: 'Collections', href: '/dashboard/collections', icon: 'collections', available: true },
     { label: 'Orders', href: '/dashboard/orders', icon: 'orders', available: true },
     { label: 'Payments', href: '/dashboard/payments', icon: 'billing', available: true },
     { label: 'Refunds', href: '/dashboard/refunds', icon: 'orders', available: true },
@@ -20,19 +20,27 @@ const groups: Array<{ title: string; items: Item[] }> = [
   ] },
   { title: 'STORE', items: [
     { label: 'Store builder', href: '/dashboard/stores', icon: 'store', available: true },
-    { label: 'Themes', href: '/dashboard/themes', icon: 'themes', available: true }, { label: 'Pages', icon: 'pages', note: 'Coming soon' }, { label: 'Navigation', icon: 'links', note: 'Coming soon' }, { label: 'Domains', href: '/dashboard/domains', icon: 'integrations', available: true },
+    { label: 'Themes', href: '/dashboard/themes', icon: 'themes', available: true },
+    { label: 'Pages', href: '/dashboard/pages', icon: 'pages', available: true },
+    { label: 'Navigation', href: '/dashboard/navigation', icon: 'links', available: true },
+    { label: 'Domains', href: '/dashboard/domains', icon: 'integrations', available: true },
   ] },
   { title: 'GROWTH', items: [
-    { label: 'Marketing', icon: 'marketing', note: 'Coming soon' }, { label: 'Promotions', icon: 'promotions', note: 'Coming soon' }, { label: 'Analytics', icon: 'analytics', note: 'Coming soon' },
+    { label: 'Marketing', href: '/dashboard/marketing', icon: 'marketing', available: true },
+    { label: 'Promotions', href: '/dashboard/promotions', icon: 'promotions', available: true },
+    { label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', available: true },
   ] },
   { title: 'OPERATIONS', items: [
     { label: 'Fulfilment', href: '/dashboard/fulfilment', icon: 'fulfilment', available: true },
     { label: 'Shipping', href: '/dashboard/shipping', icon: 'store', available: true },
-    { label: 'Suppliers', href: '/dashboard/suppliers', icon: 'suppliers', available: true }, { label: 'Integrations', icon: 'integrations', note: 'Coming soon' },
+    { label: 'Suppliers', href: '/dashboard/suppliers', icon: 'suppliers', available: true },
+    { label: 'Integrations', href: '/dashboard/integrations', icon: 'integrations', available: true },
   ] },
   { title: 'BUSINESS', items: [
     { label: 'Finance', href: '/dashboard/finance', icon: 'analytics', available: true },
-    { label: 'Settings', icon: 'settings', note: 'Coming soon' }, { label: 'Team', icon: 'team', note: 'Coming soon' }, { label: 'Plan & usage', href: '/dashboard/plan', icon: 'billing', available: true },
+    { label: 'Settings', href: '/dashboard/settings', icon: 'settings', available: true },
+    { label: 'Team', href: '/dashboard/team', icon: 'team', available: true },
+    { label: 'Plan & usage', href: '/dashboard/plan', icon: 'billing', available: true },
   ] },
 ];
 const searchable = groups.flatMap((group) => group.items).filter((item): item is Item & { href: string } => Boolean(item.href));
@@ -80,14 +88,14 @@ export function DashboardShell({ children, organizationName, userEmail, pageTitl
     {menuOpen && <button className="workspace-scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
     <aside className={`workspace-sidebar ${menuOpen ? 'is-open' : ''}`} aria-label="Workspace navigation">
       <Link href="/dashboard" className="workspace-brand"><span className="vendora-mark">V</span><span>VENDORA<span className="brand-period">.</span></span><span className="brand-edition">MERCHANT</span></Link>
-      <div className="workspace-switcher"><span className="workspace-avatar">{organizationName.slice(0, 1).toUpperCase()}</span><span className="workspace-switch-copy"><small>YOUR WORKSPACE</small><strong>{organizationName}</strong></span><span className="switch-chevron">⌄</span></div>
+      <Link href="/dashboard/stores" className="workspace-switcher" aria-label="Switch or manage your storefronts"><span className="workspace-avatar">{organizationName.slice(0, 1).toUpperCase()}</span><span className="workspace-switch-copy"><small>YOUR WORKSPACE</small><strong>{organizationName}</strong></span><span className="switch-chevron">⌄</span></Link>
       <nav className="workspace-nav" aria-label="Main">
         {groups.map((group) => <section className="nav-group" key={group.title}><h2>{group.title}</h2>{group.items.map((item) => {
           const active = Boolean(item.href && (pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`))));
           return item.href ? <Link className={`nav-item ${active ? 'is-active' : ''}`} href={item.href} key={item.label} aria-current={active ? 'page' : undefined} onClick={() => setMenuOpen(false)}><Icon name={item.icon} /><span>{item.label}</span>{active && <i className="nav-active-indicator" />}</Link> : <div className="nav-item nav-disabled" key={item.label} aria-disabled="true" title={item.note}><Icon name={item.icon} /><span>{item.label}</span><small>{item.note}</small></div>;
         })}</section>)}
       </nav>
-      <div className="sidebar-footer"><div className="sidebar-help-icon">?</div><div><strong>Need a hand?</strong><span>Explore the Vendora guide</span></div><span>↗</span></div>
+      <Link href="/dashboard/settings" className="sidebar-footer"><div className="sidebar-help-icon">?</div><div><strong>Need a hand?</strong><span>Review your workspace settings</span></div><span>↗</span></Link>
       <div className="sidebar-account"><span className="account-avatar">{(userEmail?.[0] ?? organizationName[0] ?? 'V').toUpperCase()}</span><span className="sidebar-account-copy"><strong>{userEmail ?? organizationName}</strong><small>Merchant account</small></span><form action={signOut} className="signout-form"><button type="submit" className="signout-link">Sign out</button></form></div>
     </aside>
     <div className="workspace-main">

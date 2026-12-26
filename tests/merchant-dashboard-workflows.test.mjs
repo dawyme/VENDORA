@@ -232,6 +232,15 @@ test('product duplication, safe deletion and shipping zones preserve catalog and
   const publicCheckout = (key, deliveryAddress) => rpc(db, 'anon', null,
     `select public.create_checkout_session_with_promotion($1,$2::jsonb,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12) as data`,
     ['workflow-shop', JSON.stringify([{ variant_id: variantA, quantity: 1 }]), `${key}@example.test`, 'Zone Buyer', JSON.stringify(deliveryAddress), 'standard', 'sandbox', `checkout-${key}`, null, null, deliveryAddress.country, '']);
+  const legacyCheckout = (key, deliveryAddress) => rpc(db, 'anon', null,
+    `select public.create_checkout_session($1,$2::jsonb,$3,$4,$5::jsonb,$6,$7,$8) as data`,
+    ['workflow-shop', JSON.stringify([{ variant_id: variantA, quantity: 1 }]), `${key}@example.test`, 'Zone Buyer', JSON.stringify(deliveryAddress), 'standard', 'sandbox', `checkout-${key}`]);
+  const walletCheckout = (key, deliveryAddress) => rpc(db, 'anon', null,
+    `select public.create_checkout_session_with_wallet($1,$2::jsonb,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11) as data`,
+    ['workflow-shop', JSON.stringify([{ variant_id: variantA, quantity: 1 }]), `${key}@example.test`, 'Zone Buyer', JSON.stringify(deliveryAddress), 'standard', 'sandbox', `checkout-${key}`, null, null, deliveryAddress.country]);
+  await assert.rejects(legacyCheckout('legacy-wrong-postal', { ...address, postal_code: '999' }), /selected shipping method/);
+  await assert.rejects(walletCheckout('wallet-wrong-postal', { ...address, postal_code: '999' }), /selected shipping method/);
+  assert.equal((await db.query('select count(*)::int as count from public.orders where idempotency_key in ($1,$2)', ['checkout-legacy-wrong-postal', 'checkout-wallet-wrong-postal'])).rows[0].count, 0);
   const allowed = await publicCheckout('zone-allowed', address);
   assert.match(allowed.checkout_token, /^[0-9a-f]{64}$/);
   await assert.rejects(publicCheckout('zone-wrong-postal', { ...address, postal_code: '999' }), /selected shipping method/);

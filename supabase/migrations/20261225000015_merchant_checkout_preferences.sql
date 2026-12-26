@@ -81,6 +81,12 @@ begin
     raise exception 'Published store not found';
   end if;
   org_id := store_row.organization_id;
+  -- Enforce delivery-zone rules in the shared implementation so every public
+  -- checkout wrapper, including the legacy eight-argument and wallet APIs,
+  -- receives the same protection as the business-aware entry point.
+  if not public.shipping_zone_allows_checkout(p_store_slug, p_shipping_method_code, clean_address) then
+    raise exception 'The selected shipping method is not available for this delivery address';
+  end if;
   select * into business_settings from public.organization_settings
     where organization_id = org_id;
   if business_settings.guest_checkout = false then
